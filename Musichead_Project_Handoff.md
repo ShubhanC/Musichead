@@ -6,8 +6,8 @@
 **Target Output:** A latent space representation (stored in PostgreSQL via `pgvector`) where distances (e.g., Cosine Similarity) between song vectors determine how "similar" they sound.
 
 ## 2. Infrastructure & Environment
-* **Local Prototyping:** Intel-based MacBook Pro (CPU only) using Anaconda (`musichead` and `data_discovery` environments).
-* **Production Scaling:** NVIDIA H200 cluster (141GB VRAM per GPU).
+* **Local Prototyping:** Intel-based MacBook Pro (CPU only) using Pixi environment.
+* **Processing:** NVIDIA H200 cluster (141GB VRAM per GPU).
 * **Database:** PostgreSQL 18 with `pgvector` extension.
 * **Message Broker:** Redis (for queuing song processing tasks).
 * **Core Libraries:** `torch==2.5.1`, `torchaudio==2.5.1`, `demucs`, `librosa`, `essentia`, `spotipy`, `yt-dlp`, `pandas`.
@@ -35,27 +35,21 @@ The pipeline is split into a highly scalable asynchronous **Producer-Consumer** 
 
 ---
 
-## 4. Critical Environment & Dependency Fixes (DO NOT OVERRIDE)
+## 4. Critical Environment & Dependency Fixes (Pixi Context)
 
-The local Mac Anaconda environment encountered several brutal C++ and Python dependency traps. The following fixes have been applied and must be maintained:
+The migration to Pixi resolves many C++ dynamic linking issues previously faced in Conda, but the following critical constraints must be maintained in the `pixi.toml` and codebase:
 
 ### A. PyTorch & Demucs Version Lock
-* **Issue:** `pip install demucs` attempts to downgrade PyTorch to `2.2.2`, destroying the `2.5.1` setup. Furthermore, PyTorch `2.6.0` breaks Demucs due to a missing `get_file_path` function in `torch._utils_internal`.
-* **Fix:** PyTorch is strictly locked to **2.5.1**. Demucs and its helpers (`dora-search`, `julius`, `openunmix`) MUST be installed via pip with the `--no-deps` flag, followed by a manual patch for `submitit`.
-* **Execution Fix:** To avoid Anaconda path shadowing when running Demucs via `subprocess`, the worker script uses `sys.executable -m demucs` instead of the bare `demucs` command.
+* **Issue:** PyTorch `2.6.0` breaks Demucs due to a missing `get_file_path` function in `torch._utils_internal`. Furthermore, helper libraries (`julius`, `openunmix`, `dora-search`) may attempt to downgrade PyTorch below 2.4.
+* **Fix:** PyTorch is strictly locked to **2.5.1** in the Pixi configuration.
+* **Execution Fix:** To avoid path shadowing when running Demucs via `subprocess`, the worker script uses `sys.executable -m demucs` instead of the bare `demucs` command.
 
-### B. Librosa & Soundfile (libsndfile.dylib)
-* **Issue:** `ModuleNotFoundError: No module named '_soundfile_data'` or `Library not loaded: @rpath/libvorbis.0.4.9.dylib`. Anaconda fails to link the Ogg Vorbis codec correctly.
-* **Fix:** `libsndfile` must be explicitly installed via the `conda-forge` channel (`conda install conda-forge::libsndfile`).
+### B. Essentia C++ Crashes
+* **Issue:** Essentia's C++ binding crashes (TypeError) when trying to parse missing text metadata (like ReplayGain) using standard Python `in` operators or `.keys()`. 
+* **Fix:** Use `es_features.descriptorNames()` to safely check for keys before extraction, or rely on Essentia to natively compute EBU 128 loudness directly from the waveform.
 
-### C. Essentia C++ Crashes
-* **Issue 1 (TypeError in Python):** Essentia's C++ binding crashes when trying to parse missing text metadata (like ReplayGain) using standard Python `in` operators or `.keys()`. 
-    * **Fix:** Use `es_features.descriptorNames()` to safely check for keys before extraction, or rely on Essentia to natively compute EBU 128 loudness directly from the waveform.
-* **Issue 2 (SDL2 dlopen crash):** A GUI warning popup/crash occurs on initialization.
-    * **Fix:** Requires `sdl2` installed via `conda-forge` or `homebrew`.
-
-### D. PostgreSQL pgvector Anaconda Shadowing
-* **Issue:** When compiling `pgvector` via `make`, the build crashes because Anaconda's lightweight `pg_config` shadows the system's Homebrew PostgreSQL installation in `$PATH`.
+### C. PostgreSQL pgvector Path Shadowing
+* **Issue:** When compiling `pgvector` via `make`, the build can crash if virtual environment paths (like Pixi's `bin`) shadow the system's Homebrew PostgreSQL installation in `$PATH`.
 * **Fix:** Explicitly point to Homebrew's config during the build: `make PG_CONFIG=$(brew --prefix postgresql@18)/bin/pg_config` and `make install PG_CONFIG=...`.
 
 ---

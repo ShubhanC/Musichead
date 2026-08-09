@@ -1,4 +1,6 @@
 .env
+.cache
+.cache-*
 audio_data/
 separated/
 
@@ -10,3 +12,5 @@ pixi.lock
 pixi.toml
 
 **DS_Store**
+__pycache__/
+*.pyc
