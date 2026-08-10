@@ -1,0 +1,26 @@
+# Docker ignore file
+.git
+.gitignore
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.env
+.pixi
+pixi.lock
+*.DS_Store
+Thumbs.db
+*.log
+audio_data/
+separated/
+music_features_dataset.csv
+music_features_v2.csv
+run_manifest.jsonl
+failures.jsonl
+*.ipynb_checkpoints
+.coverage
+.htmlcov
+.tox
+.nox
+.hypothesis
+.pytest_cache
