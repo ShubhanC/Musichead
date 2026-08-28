@@ -27,13 +27,13 @@ spotipy = ">=2.25.2,<3"
 yt-dlp = ">=2026.6.9,<2027"
 scikit-learn = ">=1.9.0,<2"
 ipykernel = ">=7.3.0,<8"
-redis = ">=5.0.0,<6"
-demucs = "*"
 rich = ">=13.0.0,<14"
 
 # PyPI-only dependencies (essentia-tensorflow is not on conda-forge).
 [tool.pixi.pypi-dependencies]
-essentia-tensorflow = ">=2.1b6.dev1110, <3"
+essentia-tensorflow
+redis = "*"
+demucs = "*"
 
 # torch/torchaudio are resolved through the default index. For GPU machines
 # install a CUDA wheel explicitly (see docs/setup-engine-machines.md):

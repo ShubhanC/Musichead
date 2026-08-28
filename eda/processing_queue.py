@@ -85,7 +85,7 @@ if __name__ == "__main__":
     
     # Assuming 'spotify_payload' is the dictionary you pasted above
     # https://open.spotify.com/playlist/4E0uHZYTeyablDcenbJ4De?si=fa3cc3f3789c4c29
-    spotify_payload = sp.playlist("spotify:playlist:4E0uHZYTeyablDcenbJ4De")
+    spotify_payload = sp.playlist_items("spotify:playlist:4E0uHZYTeyablDcenbJ4De")
     
     ingest_spotify_playlist(spotify_payload)
     

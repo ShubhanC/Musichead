@@ -1,16 +1,15 @@
-numpy = ">=2.4.6,<3"
-pandas = ">=3.0.3,<4"
-librosa = ">=0.11.0,<0.12"
-python-dotenv = ">=1.2.2,<2"
-spotipy = ">=2.25.2,<3"
-yt-dlp = ">=2026.6.9,<2027"
-python = "3.11.*"
-scikit-learn = ">=1.9.0,<2"
-ipykernel = ">=7.3.0,<8"
-essentia-tensorflow = ">=2.1b6.dev1110, <3"
-redis = ">=5.0.0,<6"
-demucs = "*"
-rich = ">=13.0.0,<14"
+numpy
+pandas
+librosa
+python-dotenv
+spotipy
+yt-dlp
+scikit-learn
+ipykernel
+essentia-tensorflow
+redis
+demucs
+rich
 # CUDA-enabled torch. On the 1660 Ti (Turing/sm_75), install a CUDA wheel:
 #   pip install torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cu124
 # Keep torch == 2.5.1 (Demucs breaks on >=2.6). See docs/setup-engine-machines.md.
