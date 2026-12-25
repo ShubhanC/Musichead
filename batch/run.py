@@ -2,11 +2,11 @@
 
 Redis-free single-process batch runner. Entry points:
 
-    pixi run python -m batch.run --playlists spotify:playlist:4E0uHZYTeyablDcenbJ4De --limit 2
-    pixi run python -m batch.run --playlists "spotify:playlist:...  spotify:playlist:..."
+    uv run python -m batch.run --playlists spotify:playlist:4E0uHZYTeyablDcenbJ4De --limit 2
+    uv run python -m batch.run --playlists "spotify:playlist:...  spotify:playlist:..."
 
 Drives the same code path from a CLI (1660 Ti) or a Jupyter notebook (cluster).
-Optional ``--device cuda`` offloads Demucs to a CUDA GPU.
+Demucs prefers CUDA, then MPS, then CPU; ``--device`` overrides this.
 """
 
 import argparse
@@ -109,8 +109,8 @@ def main(argv=None):
     parser.add_argument(
         "--device",
         default=None,
-        help="Demucs device ('cuda' / 'cuda:0' / 'cpu'). Default: none (pytorch default), "
-             "use 'cuda' to offload to a CUDA GPU.",
+        help="Demucs device ('cuda' / 'cuda:0' / 'mps' / 'cpu'). "
+             "Default: CUDA, then MPS, then CPU.",
     )
     args = parser.parse_args(argv)
 

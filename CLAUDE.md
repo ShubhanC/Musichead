@@ -4,13 +4,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Commands
 
-Pixi is the package manager and `pixi.toml` is the single source of truth. There are **no `[tasks]` defined** in `pixi.toml`, so run scripts directly with `pixi run python <script>`. `pixi run lint` / `pixi run test` from AGENTS.md do not exist yet (and neither do tests, a lint config, or `.github/` CI) — don't invent them.
+uv is the package manager and `pyproject.toml` plus `uv.lock` are the source of truth. Run scripts directly with `uv run python <script>`. The lint/test commands from AGENTS.md do not have project dependencies yet (and neither do tests, a lint config, or `.github/` CI) — don't invent them.
 
-- **Env setup**: `pixi install` (environment lives in `.pixi/`, gitignored)
+- **Env setup**: `uv sync` (environment lives in `.venv/`, gitignored)
 - **Start broker** (required before producer/worker): `redis-server`
-- **Producer** (Spotify → Redis queue): `pixi run python eda/processing_queue.py` — needs Spotify creds in `.env` (`SPOTIPY_CLIENT_ID` / `SPOTIPY_CLIENT_SECRET` / `SPOTIPY_REDIRECT_URI`); it calls `load_dotenv()`
-- **Worker** (Redis → download → stems → features → CSV): `pixi run python worker.py`
-- **Offline single-song pipeline** (download + separate + extract + append to CSV in one shot): `pixi run python eda/extraction_script.py`
+- **Producer** (Spotify → Redis queue): `uv run python eda/processing_queue.py` — needs Spotify creds in `.env` (`SPOTIPY_CLIENT_ID` / `SPOTIPY_CLIENT_SECRET` / `SPOTIPY_REDIRECT_URI`); it calls `load_dotenv()`
+- **Worker** (Redis → download → stems → features → CSV): `uv run python worker.py`
+- **Offline single-song pipeline** (download + separate + extract + append to CSV in one shot): `uv run python eda/extraction_script.py`
 - **Debug queue state**: `redis-cli llen song_queue`, `redis-cli sadd`-driven dedup is `seen_songs`
 
 All scripts must run **from the repo root** — `worker.py` and `eda/extraction_script.py` read `models/*.pb` and write `music_features_dataset.csv` via CWD-relative paths.
@@ -25,13 +25,13 @@ All scripts must run **from the repo root** — `worker.py` and `eda/extraction_
 
 **Duplicated code — keep both in sync**: `extract_features()` (and its `download_audio`/`separate_stems`) exists in both `worker.py` and `eda/extraction_script.py` (near-identical copies). Editing the extraction logic means mirroring the change in both files.
 
-Two package holes to know about: `redis` is imported by both scripts but **not declared** in `pixi.toml`/`requirements.txt`, and `torch`/`demucs` (used by `separate_stems`) also are **not in the manifest** — they arrive transitively or via the local env, so they're fragile against `pixi install` on a fresh machine.
+The project now declares `redis`, `demucs`, and the Intel-compatible Torch packages in `pyproject.toml`, so a fresh `uv sync` reproduces the working environment.
 
 ## Critical constraints
 
-- **PyTorch lock**: must stay at **2.5.1**; ≥2.6 breaks Demucs helper libs (`torch._utils_internal.get_file_path` missing). AGENTS.md mandates invoking Demucs as `sys.executable -m demucs` to avoid the Pixi env being shadowed by the OS-installed `demucs` — note `worker.py:51` currently uses the bare `demucs` command (a regression against that rule).
+- **PyTorch lock**: Intel macOS uses **2.2.2** because newer PyPI releases do not publish Intel-mac wheels; ≥2.6 breaks Demucs helper libs (`torch._utils_internal.get_file_path` missing). AGENTS.md mandates invoking Demucs as `sys.executable -m demucs` to stay in the uv environment — note `worker.py:51` currently uses the bare `demucs` command (a regression against that rule).
 - **Essentia parsing**: never use Python `in` / `.keys()` on Essentia descriptor dicts (missing tags crash the C++ binding). Use `es_features.descriptorNames()` — `worker.py:184` shows the pattern.
-- **pgvector build**: if it must be compiled, route to Homebrew explicitly: `make PG_CONFIG=$(brew --prefix postgresql@18)/bin/pg_config`, or Pixi/Conda paths shadow the system compiler.
+- **pgvector build**: if it must be compiled, route to Homebrew explicitly: `make PG_CONFIG=$(brew --prefix postgresql@18)/bin/pg_config`, or project environment paths shadow the system compiler.
 - **Zero-footprint**: extraction must always be followed by MP3 + stems deletion (worker loop does this; the offline script in `eda/extraction_script.py` does not clean up).
 - **Essentia model index mapping**: the valence/arousal output index order is inferred from the `.json` sidecar (`models/muse-msd-musicnn-2.json`) — don't assume `[0]=valence`.
 

@@ -2,8 +2,7 @@
 
 Changes vs. the legacy ``worker.py``:
 - searches **YouTube Music** via the ``ytmsearch1:`` prefix (not plain ``ytsearch1:``)
-- runs Demucs via ``sys.executable -m demucs`` (never the bare ``demucs`` command —
-  AGENTS.md "Ghost Path Trap"), with an optional ``-d <device>`` flag for CUDA
+- runs Demucs via ``sys.executable -m demucs`` with CUDA, MPS, or CPU
 - returns the YouTube ``video_id`` so the run manifest can record the resolved source
 """
 
@@ -52,7 +51,8 @@ def separate_stems(audio_path, output_dir=DEFAULT_STEMS_DIR, device=None):
     """Split an audio file into the four ``htdemucs`` stems.
 
     Always invoked as ``sys.executable -m demucs`` per AGENTS.md. Pass
-    ``device="cuda"`` (or ``"cuda:<n>"``) to offload to a CUDA GPU.
+    ``device="cuda"`` (or ``"cuda:<n>"``) to select a specific CUDA GPU.
+    Otherwise prefer CUDA, then MPS, then CPU; explicit devices override this.
     Returns the stems directory ``<output_dir>/htdemucs/<base_name>``.
     """
     output_dir = Path(output_dir)

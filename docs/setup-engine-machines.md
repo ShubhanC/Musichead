@@ -2,7 +2,7 @@
 
 This guide stands up the **Redis-free batch pipeline** (`batch/`) on the two
 machines you'll build the dataset with. It assumes you already did a normal
-`pixi install` on your Mac for local prototyping.
+`uv sync` on your Mac for local prototyping.
 
 ---
 
@@ -24,7 +24,7 @@ generate a token, then copy both `.env` and the spotipy token cache
 ### Generate an env file
 
 ```bash
-pixi run python batch/setup_musichead.py env   # prints the .env template
+uv run python batch/setup_musichead.py env   # prints the .env template
 ```
 
 Copy the output to `.env` and fill in the app values from the
@@ -34,7 +34,7 @@ Copy the output to `.env` and fill in the app values from the
 
 ## 2. Windows — 1660 Ti (full control, CUDA 13.x driver)
 
-**Install Python + dependencies** (recommended: a dedicated venv, or Pixi if you
+**Install Python + dependencies** (recommended: a dedicated uv project environment if you
 want parity with the Mac):
 
 ```bash
@@ -81,7 +81,7 @@ with `artist_name`, `album`, `release_year`, `source_playlist`, `spotify_uri`.
 The cluster can't run Redis or install system services, so we drive the **same
 `batch/` code from a Jupyter notebook** — no daemon needed.
 
-**Install into the notebook environment** (conda/Pixi kernel), with the cu128
+**Install into the notebook environment** (uv/venv kernel), with the cu128
 wheel for the H200:
 
 ```bash
@@ -120,7 +120,7 @@ decode+separation as threads. Turning `DEMUCS_DEVICE="cuda"` with the H200's
 
 ## 4. Common problems
 
-- **`demucs` not found / OS escapes the Pixi env** — AGENTS.md "Ghost Path Trap".
+- **`demucs` not found / OS escapes the uv env** — AGENTS.md "Ghost Path Trap".
   `batch/downloader.py` always runs `sys.executable -m demucs`, never the bare
   `demucs` command.
 - **Essentia C++ crash on missing tags** — the code uses `descriptorNames()`

@@ -5,8 +5,8 @@ Windows 1660 Ti (full control) and stand up the batch pipeline without committin
 ``.env`` or hardcoding machine-specific paths.
 
 Usage:
-    pixi run python batch/setup_musichead.py check    # verify env vars + deps
-    pixi run python batch/setup_musichead.py env      # print the .env template
+    uv run python batch/setup_musichead.py check    # verify env vars + deps
+    uv run python batch/setup_musichead.py env      # print the .env template
 """
 
 import os

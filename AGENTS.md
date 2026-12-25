@@ -4,31 +4,31 @@ This file provides strict guidance for Claude Code (claude.ai/code) or any agent
 
 ## 1. Common Development Commands
 
-*   **Install Dependencies**: `pixi install` (We strictly use Pixi for environment and dependency management, replacing Conda/pip workflows).
+*   **Install Dependencies**: `uv sync` (uv manages the project environment and lockfile).
 *   **Start Redis Queue**: `redis-server` (Required for the *legacy* Redis producer/worker; the new `batch/` pipeline is Redis-free).
-*   **Run Producer (legacy Redis)**: `pixi run python processing_queue.py` (Ingests Spotify playlists to Redis).
-*   **Run Worker (legacy Redis)**: `pixi run python worker.py` (Consumes Redis queue, downloads audio, separates stems, extracts features).
+*   **Run Producer (legacy Redis)**: `uv run python processing_queue.py` (Ingests Spotify playlists to Redis).
+*   **Run Worker (legacy Redis)**: `uv run python worker.py` (Consumes Redis queue, downloads audio, separates stems, extracts features).
 *   **Run Batch Program (Redis-free, recommended)**:
-    `pixi run python -m batch.run --playlists "<spotify:playlist:URI>" --limit 5 --device cuda`
+    `uv run python -m batch.run --playlists "<spotify:playlist:URI>" --limit 5 --device cuda`
     → downloads via YouTube Music, Demucs `-d cuda` separation, aligned CSV +
     per-task manifest. See `docs/setup-engine-machines.md` for the 1660 Ti and
     GPU-cluster install/run (CUDA wheels, `.env` transfer).
 *   **Feature extraction**: lives in `batch/extractor.py` (production) and
     `eda/extraction_script.py` (legacy EDA copy) — **keep them in sync**.
-*   **Linting**: `pixi run lint` (using standard formatters like `black` or `ruff`).
-*   **Testing**: `pixi run test` (using `pytest` for unit testing feature extraction and data integrity).
+*   **Linting**: `uv run python -m pyflakes batch/` (when pyflakes is installed).
+*   **Testing**: `uv run python -m pytest` (when pytest is installed).
 
 ## 2. Git & CI/CD Workflow
 
 *   **Branching Strategy**: Never commit directly to `main`. Always create a new branch for features or bug fixes (e.g., `feature/add-cosine-similarity`, `bugfix/fix-essentia-crash`).
 *   **Pull Requests (PRs)**: All changes must be merged into `main` via PRs. 
 *   **Testing Requirement**: Every new feature (especially audio extraction algorithms and database integrations) must have accompanying `pytest` coverage.
-*   **CI/CD Pipeline**: GitHub Actions (or equivalent) will run linting and testing on every PR. The agent must ensure all tests pass locally (`pixi run test`) before pushing.
+*   **CI/CD Pipeline**: GitHub Actions (or equivalent) will run linting and testing on every PR. The agent must ensure all tests pass locally (`uv run python -m pytest`) before pushing.
 
 ## 3. High-Level Code Architecture
 
 ### Tech Stack
-*   **Package Manager**: Pixi (`pixi.toml` acts as the single source of truth).
+*   **Package Manager**: uv (`pyproject.toml` and `uv.lock` are the source of truth).
 *   **Message Broker**: Redis (Asynchronous task queue for song processing).
 *   **Database**: PostgreSQL 18 with `pgvector` (Stores extracted song features for latent space distance calculations).
 *   **Core Audio Libs**: `torch==2.5.1`, `torchaudio==2.5.1`, `demucs`, `librosa`, `essentia`, `yt-dlp`.
@@ -41,10 +41,10 @@ This file provides strict guidance for Claude Code (claude.ai/code) or any agent
 ## 4. Key Constraints & Data Routing Rules (CRITICAL)
 
 *   **Strict Dependency Lock (PyTorch)**: PyTorch must remain locked at `2.5.1`. Upgrading to `2.6.0` breaks Demucs helper libraries (`dora-search`) due to missing internal modules (`torch._utils_internal.get_file_path`). 
-*   **Subprocess Pathing (The Ghost Path Trap)**: When executing Demucs from Python, **always** use `sys.executable -m demucs` instead of `demucs` to prevent the OS from escaping the Pixi environment.
+*   **Subprocess Pathing (The Ghost Path Trap)**: When executing Demucs from Python, **always** use `sys.executable -m demucs` instead of `demucs` to stay inside the uv project environment.
 *   **Zero-Footprint Storage Rule**: Immediately after feature extraction, the worker must execute `os.remove()` on the MP3 and `shutil.rmtree()` on the Demucs separated stems to keep local disk usage near zero.
 *   **Essentia C++ Safe Parsing**: Never use standard Python `in` operators to parse Essentia text metadata. Always use `es_features.descriptorNames()` to avoid C++ binding crashes when tags are missing.
-*   **PostgreSQL pgvector Pathing**: If `pgvector` needs compiling, explicitly route it to Homebrew's path (`make PG_CONFIG=$(brew --prefix postgresql@18)/bin/pg_config`) to prevent Pixi/Anaconda environments from shadowing the system compiler.
+*   **PostgreSQL pgvector Pathing**: If `pgvector` needs compiling, explicitly route it to Homebrew's path (`make PG_CONFIG=$(brew --prefix postgresql@18)/bin/pg_config`) to prevent project environments from shadowing the system compiler.
 
 ## 5. Agent skills
 

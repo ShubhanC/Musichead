@@ -1,5 +1,6 @@
 import os
 import subprocess
+import sys
 import librosa
 import numpy as np
 import pandas as pd
@@ -48,7 +49,7 @@ def separate_stems(audio_path, output_dir="separated"):
     
     # Notice we removed the '--mp3' flag! 
     # This forces Demucs to output .wav files, which matches your extraction script perfectly.
-    command = ["demucs", audio_path]
+    command = [sys.executable, "-m", "demucs", audio_path, "-o", output_dir]
     
     try:
         subprocess.run(command, check=True)

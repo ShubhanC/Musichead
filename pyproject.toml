@@ -1,52 +1,41 @@
-# Musichead — single pixi + Python manifest.
-# `pixi install` (or `pixi install --all`) reads this file; `pixi run ...`
-# executes the tasks below. Keeps all project config in one place.
+# Musichead Python project managed by uv.
 
 [project]
-name = "Musichead"
+name = "musichead"
 version = "0.1.0"
 description = "End-to-end Music Information Retrieval (MIR) pipeline"
 requires-python = ">=3.11,<3.12"
 authors = [{ name = "ShubhanC", email = "shubhan.chari@gmail.com" }]
+dependencies = [
+  "numpy>=2.2,<2.4; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+  "numpy>=2.4.6,<3; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+  "pandas>=3.0.3,<4",
+  "librosa>=0.11.0,<0.12",
+  "python-dotenv>=1.2.2,<2",
+  "spotipy>=2.25.2,<3",
+  "yt-dlp>=2026.6.9,<2027",
+  "scikit-learn>=1.9.0,<2",
+  "ipykernel>=7.3.0,<8",
+  "rich>=13.0.0,<14",
+  "essentia-tensorflow",
+  "redis",
+  "demucs",
+  "numba==0.62.1; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+  "llvmlite==0.45.1; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+  "torch==2.2.2; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+  "torchaudio==2.2.2; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+  "torch==2.5.1; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+  "torchaudio==2.5.1; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+]
 
-# ---------------------------------------------------------------------------
-# Pixi workspace
-# ---------------------------------------------------------------------------
-[tool.pixi.workspace]
-channels = ["conda-forge"]
-platforms = ["osx-64", "linux-64", "win-64"]   # Mac (osx-64), cluster (linux-64), 1660 Ti (win-64)
-version = "0.1.0"
-
-# Standard (conda, non-GPU) dependencies.
-[tool.pixi.dependencies]
-numpy = ">=2.4.6,<3"
-pandas = ">=3.0.3,<4"
-librosa = ">=0.11.0,<0.12"
-python-dotenv = ">=1.2.2,<2"
-spotipy = ">=2.25.2,<3"
-yt-dlp = ">=2026.6.9,<2027"
-scikit-learn = ">=1.9.0,<2"
-ipykernel = ">=7.3.0,<8"
-rich = ">=13.0.0,<14"
-
-# PyPI-only dependencies (essentia-tensorflow is not on conda-forge).
-[tool.pixi.pypi-dependencies]
-essentia-tensorflow
-redis = "*"
-demucs = "*"
-
-# torch/torchaudio are resolved through the default index. For GPU machines
+# On macOS Intel, uv uses torch/torchaudio 2.2.2 because newer PyPI releases
+# do not publish Intel-mac wheels. For GPU machines
 # install a CUDA wheel explicitly (see docs/setup-engine-machines.md):
 #   1660 Ti (Turing/sm_75):  pip install torch==2.5.1 torchaudio==2.5.1 \
 #                              --index-url https://download.pytorch.org/whl/cu124
 #   H200 cluster (cu128):    pip install torch==2.5.1 torchaudio==2.5.1 \
 #                              --index-url https://download.pytorch.org/whl/cu128
-# Keep torch == 2.5.1 — Demucs breaks on >=2.6 (AGENTS.md).
+# Keep torch below 2.6 — Demucs breaks on >=2.6 (AGENTS.md).
 
-# ---------------------------------------------------------------------------
-# Tasks
-# ---------------------------------------------------------------------------
-[tool.pixi.tasks]
-run = "python -m batch.run"
-lint = "python -m pyflakes batch/"
-test = "python -m pytest"
+[tool.uv]
+package = false

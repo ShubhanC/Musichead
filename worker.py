@@ -1,6 +1,7 @@
 import os
 import shutil
 import subprocess
+import sys
 import json
 import librosa
 import numpy as np
@@ -48,7 +49,7 @@ def download_audio(query, output_dir="audio_data"):
 
 def separate_stems(audio_path, output_dir="separated"):
     print(f"[2/4] Running Demucs Source Separation...")
-    command = ["demucs", audio_path, "-o", output_dir]
+    command = [sys.executable, "-m", "demucs", audio_path, "-o", output_dir]
     
     try:
         # capture_output=True grabs the logs invisibly. text=True makes them readable.

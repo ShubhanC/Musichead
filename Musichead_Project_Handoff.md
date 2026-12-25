@@ -6,7 +6,7 @@
 **Target Output:** A latent space representation (stored in PostgreSQL via `pgvector`) where distances (e.g., Cosine Similarity) between song vectors determine how "similar" they sound.
 
 ## 2. Infrastructure & Environment
-* **Local Prototyping:** Intel-based MacBook Pro (CPU only) using Pixi environment.
+* **Local Prototyping:** Intel-based MacBook Pro (CPU only) using the uv project environment.
 * **Processing:** NVIDIA H200 cluster (141GB VRAM per GPU).
 * **Database:** PostgreSQL 18 with `pgvector` extension.
 * **Message Broker:** Redis (for queuing song processing tasks).
@@ -35,13 +35,13 @@ The pipeline is split into a highly scalable asynchronous **Producer-Consumer** 
 
 ---
 
-## 4. Critical Environment & Dependency Fixes (Pixi Context)
+## 4. Critical Environment & Dependency Fixes (uv Context)
 
-The migration to Pixi resolves many C++ dynamic linking issues previously faced in Conda, but the following critical constraints must be maintained in the `pixi.toml` and codebase:
+The uv migration resolves dependencies from PyPI into the project environment; the following critical constraints must be maintained in `pyproject.toml`, `uv.lock`, and the codebase:
 
 ### A. PyTorch & Demucs Version Lock
 * **Issue:** PyTorch `2.6.0` breaks Demucs due to a missing `get_file_path` function in `torch._utils_internal`. Furthermore, helper libraries (`julius`, `openunmix`, `dora-search`) may attempt to downgrade PyTorch below 2.4.
-* **Fix:** PyTorch is strictly locked to **2.5.1** in the Pixi configuration.
+* **Fix:** Intel macOS uses PyTorch **2.2.2**, the newest PyPI release with an Intel-mac wheel. Newer platforms may use their compatible current release.
 * **Execution Fix:** To avoid path shadowing when running Demucs via `subprocess`, the worker script uses `sys.executable -m demucs` instead of the bare `demucs` command.
 
 ### B. Essentia C++ Crashes
@@ -49,7 +49,7 @@ The migration to Pixi resolves many C++ dynamic linking issues previously faced 
 * **Fix:** Use `es_features.descriptorNames()` to safely check for keys before extraction, or rely on Essentia to natively compute EBU 128 loudness directly from the waveform.
 
 ### C. PostgreSQL pgvector Path Shadowing
-* **Issue:** When compiling `pgvector` via `make`, the build can crash if virtual environment paths (like Pixi's `bin`) shadow the system's Homebrew PostgreSQL installation in `$PATH`.
+* **Issue:** When compiling `pgvector` via `make`, the build can crash if project virtual-environment paths shadow the system's Homebrew PostgreSQL installation in `$PATH`.
 * **Fix:** Explicitly point to Homebrew's config during the build: `make PG_CONFIG=$(brew --prefix postgresql@18)/bin/pg_config` and `make install PG_CONFIG=...`.
 
 ---
