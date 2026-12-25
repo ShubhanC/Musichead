@@ -2,7 +2,7 @@
 
 Changes vs. the legacy ``worker.py``:
 - searches **YouTube Music** via the ``ytmsearch1:`` prefix (not plain ``ytsearch1:``)
-- runs Demucs via ``sys.executable -m demucs`` with CUDA, MPS, or CPU
+- runs Demucs via ``sys.executable -m demucs`` defaulting to CUDA, then CPU (skipping MPS)
 - returns the YouTube ``video_id`` so the run manifest can record the resolved source
 """
 
@@ -47,12 +47,24 @@ def download_audio(search_query, output_dir=DEFAULT_AUDIO_DIR):
         return title, Path(audio_path), video_id
 
 
+def _default_demucs_device():
+    """Choose CUDA when available, otherwise CPU.
+
+    Skips MPS because ``demucs 4.1.0`` + ``torch 2.5.1`` crashes on MPS with
+    ``NotImplementedError: Output channels > 65536 not supported at the MPS device``
+    (even with ``PYTORCH_ENABLE_MPS_FALLBACK=1``).
+    """
+    import torch
+
+    return "cuda" if torch.cuda.is_available() else "cpu"
+
+
 def separate_stems(audio_path, output_dir=DEFAULT_STEMS_DIR, device=None):
     """Split an audio file into the four ``htdemucs`` stems.
 
     Always invoked as ``sys.executable -m demucs`` per AGENTS.md. Pass
     ``device="cuda"`` (or ``"cuda:<n>"``) to select a specific CUDA GPU.
-    Otherwise prefer CUDA, then MPS, then CPU; explicit devices override this.
+    Otherwise prefer CUDA, then CPU (explicit devices override this).
     Returns the stems directory ``<output_dir>/htdemucs/<base_name>``.
     """
     output_dir = Path(output_dir)
@@ -60,9 +72,17 @@ def separate_stems(audio_path, output_dir=DEFAULT_STEMS_DIR, device=None):
     base_name = Path(audio_path).stem
     stems_path = output_dir / "htdemucs" / base_name
 
-    command = [sys.executable, "-m", "demucs", str(audio_path), "-o", str(output_dir)]
-    if device:
-        command += ["-d", device]
+    selected_device = device or _default_demucs_device()
+    command = [
+        sys.executable,
+        "-m",
+        "demucs",
+        "-d",
+        selected_device,
+        str(audio_path),
+        "-o",
+        str(output_dir),
+    ]
 
     result = subprocess.run(command, capture_output=True, text=True)
     if result.returncode != 0:

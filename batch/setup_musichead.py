@@ -10,15 +10,17 @@ Usage:
 """
 
 import os
-import shutil
 import sys
 from pathlib import Path
+
+from dotenv import load_dotenv
 
 REQUIRED = ("SPOTIPY_CLIENT_ID", "SPOTIPY_CLIENT_SECRET", "SPOTIPY_REDIRECT_URI")
 REQUIRED_LIBS = ("spotipy", "yt_dlp", "librosa", "essentia", "numpy", "pandas")
 
 
 def check():
+    load_dotenv()
     print("== Environment ==")
     ok_env = True
     for var in REQUIRED:
@@ -42,7 +44,7 @@ def check():
         except ImportError as exc:
             print(f"  {lib:16} MISSING ({exc})")
     print(f"\n  python           {sys.version.split()[0]} ({sys.platform})")
-    print(f"  demucs on PATH?  {shutil.which('python') is not None and _demucs_available()}")
+    print(f"  demucs import?   {_demucs_available()}")
     return 0
 
 

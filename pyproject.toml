@@ -26,6 +26,7 @@ dependencies = [
   "torchaudio==2.2.2; sys_platform == 'darwin' and platform_machine == 'x86_64'",
   "torch==2.5.1; sys_platform != 'darwin' or platform_machine != 'x86_64'",
   "torchaudio==2.5.1; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+  "matplotlib>=3.11.2",
 ]
 
 # On macOS Intel, uv uses torch/torchaudio 2.2.2 because newer PyPI releases

@@ -9,11 +9,14 @@ every row has the same column count.
 """
 
 import json
+import logging
 import os
 
 import essentia.standard as es
 import librosa
 import numpy as np
+
+logger = logging.getLogger(__name__)
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODELS_DIR = os.path.join(REPO_ROOT, "models")
@@ -101,10 +104,11 @@ def extract_features(track_name, original_audio_path, demucs_stems_path=None):
             output="model/Identity",
         )
         mean_muse = np.mean(muse_model(embeddings), axis=0)
-        # Index order (valence=0, arousal=1) is inferred — check the .json sidecar.
+        # Sidecar models/muse-msd-musicnn-2.json confirms classes: ['valence', 'arousal'].
         features["valence_pred"] = mean_muse[0]
         features["arousal_pred"] = mean_muse[1]
     except Exception as e:  # noqa: BLE001 — recover and degrade rather than fail the row
+        logger.warning("Valence/arousal prediction failed for %s: %s", track_name, e)
         features["valence_pred"], features["arousal_pred"] = None, None
 
     # MODEL 2: Instrumentation (MTG-Jamendo), EfficientNet embeddings.
@@ -123,6 +127,7 @@ def extract_features(track_name, original_audio_path, demucs_stems_path=None):
         for i in range(5):
             features[f"top_instrument_{i + 1}"] = top[i] if i < len(top) else None
     except Exception as e:  # noqa: BLE001
+        logger.warning("Instrument prediction failed for %s: %s", track_name, e)
         for i in range(5):
             features[f"top_instrument_{i + 1}"] = None
 

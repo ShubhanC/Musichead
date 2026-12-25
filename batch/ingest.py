@@ -74,7 +74,7 @@ def playlist_tracks(sp, playlist_uri, source_name=None, limit=None):
     """Yield ``Target`` records for one playlist, de-duplicated by Spotify URI.
 
     Handles pagination via ``sp.playlist_items()`` offsets and defers
-    dedup across the *whole* input set to ``ingest` `` (which sees multiple lists).
+    dedup across the *whole* input set to ``ingest`` (which sees multiple lists).
     """
     seen_uris = set()
     offset = 0
@@ -84,17 +84,14 @@ def playlist_tracks(sp, playlist_uri, source_name=None, limit=None):
         if limit is not None and emitted >= limit:
             return
         remaining = None if limit is None else limit - emitted
-        # Use playlist_items for paginated access to playlist tracks
-        # Note: As per AGENTS.md, playlist_items() crashes with spotipy, so we use playlist() with items.items path
-        # But playlist() doesn't support limit/offset, so we fetch all and paginate manually
-        # However, to avoid downloading too much data, we'll use a reasonable limit and paginate via offset
-        # The fields parameter gets us the nested items structure we need
+        # spotipy 2.26+ calls GET /playlists/{id}/items directly; request `item`
+        # (not deprecated `track`) with nested album.release_date per OpenAPI spec.
         results = sp.playlist_items(
             playlist_uri,
-            fields="items(track(name,artists,album,uri,release_date),added_at)",
+            fields="items(item(name,artists(name),album(name,release_date),uri),added_at)",
             limit=min(page_size, remaining or page_size),
             offset=offset,
-            additional_types=["track"]
+            additional_types=["track"],
         )
         items = results.get("items", [])
         if not items:

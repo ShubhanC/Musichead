@@ -47,9 +47,14 @@ def download_audio(query, output_dir="audio_data"):
         expected_filename = os.path.join(output_dir, f"{title}.mp3")
         return title, expected_filename
 
-def separate_stems(audio_path, output_dir="separated"):
+def separate_stems(audio_path, output_dir="separated", device=None):
     print(f"[2/4] Running Demucs Source Separation...")
-    command = [sys.executable, "-m", "demucs", audio_path, "-o", output_dir]
+    if device is None:
+        import torch
+
+        # Skip MPS: demucs 4.1.0 + torch 2.5.1 hits conv1d >65536 output channels error.
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+    command = [sys.executable, "-m", "demucs", "-d", device, audio_path, "-o", output_dir]
     
     try:
         # capture_output=True grabs the logs invisibly. text=True makes them readable.

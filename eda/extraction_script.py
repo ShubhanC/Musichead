@@ -43,13 +43,18 @@ def download_audio(query, output_dir="audio_data"):
 # ==========================================
 # 2. AUTOMATED STEM SEPARATION (Demucs)
 # ==========================================
-def separate_stems(audio_path, output_dir="separated"):
+def separate_stems(audio_path, output_dir="separated", device=None):
     """Triggers the Demucs CLI command via Python to isolate the audio stems."""
     print(f"\n--- Running Demucs Source Separation ---")
+    if device is None:
+        import torch
+
+        # Skip MPS: demucs 4.1.0 + torch 2.5.1 hits conv1d >65536 output channels error.
+        device = "cuda" if torch.cuda.is_available() else "cpu"
     
     # Notice we removed the '--mp3' flag! 
     # This forces Demucs to output .wav files, which matches your extraction script perfectly.
-    command = [sys.executable, "-m", "demucs", audio_path, "-o", output_dir]
+    command = [sys.executable, "-m", "demucs", "-d", device, audio_path, "-o", output_dir]
     
     try:
         subprocess.run(command, check=True)
