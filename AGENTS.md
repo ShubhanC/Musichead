@@ -2,6 +2,8 @@
 
 This file provides strict guidance for Claude Code (claude.ai/code) or any agentic system when working on the Musichead repository.
 
+> **Read first (any agent, any session)**: `docs/agent-notes.md` — live project state (dataset, schema, hardware, H200 recipe, verdicts). Then `docs/FUTURE_BACKLOG.md` for open work and `git log --oneline -10` for recent changes. These three replace any prior conversation context; if they disagree with this file, the notes + backlog win (this file predates the Redis-free `batch/` pipeline becoming primary).
+
 ## 1. Common Development Commands
 
 *   **Install Dependencies**: `uv sync` (uv manages the project environment and lockfile).

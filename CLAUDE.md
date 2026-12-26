@@ -2,6 +2,8 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+> **Read first (any agent, any session)**: `docs/agent-notes.md` — live project state (dataset, schema, hardware, H200 recipe, verdicts). Then `docs/FUTURE_BACKLOG.md` for open work and `git log --oneline -10` for recent changes. These three replace any prior conversation context.
+
 ## Commands
 
 uv is the package manager and `pyproject.toml` plus `uv.lock` are the source of truth. Run scripts directly with `uv run python <script>`. The lint/test commands from AGENTS.md do not have project dependencies yet (and neither do tests, a lint config, or `.github/` CI) — don't invent them.
