@@ -30,6 +30,85 @@ DEFAULT_STEMS_DIR = REPO_ROOT / "separated"
 
 _QUERY_SUFFIX_RE = re.compile(r"\s+(official audio|official video|lyrics?|audio)$", re.IGNORECASE)
 
+# Versions whose audio differs from the original release — rejected when a
+# clean candidate exists. Deliberately broad on audio-altering markers: a false
+# reject only costs a fallback-tier retry, while a false accept silently
+# corrupts the dataset. Kept to version/pitch/tempo/edit terms so ordinary
+# song titles are never caught.
+_VERSION_REJECT_RE = re.compile(
+    r"\b("
+    r"remix(es|ed)?|rework(ed)?|reboot|revision|bootleg|flip|vip|"
+    r"slowed|nightcore|sped ?up|speed ?up|"
+    r"low(er)? ?pitch|high(er)? ?pitch|bass ?boost(ed)?|8 ?d|1d|"
+    r"cover(ed)?|acoustic|live|instrumental|karaoke|"
+    r"fan ?made|fanmade|"
+    r"phonk|hyperpop|underground"
+    r")\b"
+    r"|\bslow(ed|er)?( |&|\+)? ?(and |&|plus )?(and |&|plus )?(reverb(ed)?|dsp)?"
+    r"|\b(re)?edit(s|ed)?\b"
+    r"|\b(lyric(s)? ?video|visualizer|animation)\b"
+    r"|\b(reverb only|with reverb)\b",
+    re.IGNORECASE,
+)
+
+# Words that mark a candidate as plausibly the intended release.
+_OFFICIAL_MARKERS_RE = re.compile(
+    r"\b(official|audio|video|track|song|version|master|hq|hd|4k|remaster(ed)?)\b",
+    re.IGNORECASE,
+)
+
+# Parenthesised/bracketed version tags, e.g. "(Remix)", "[Slowed + Reverb]".
+_VERSION_TAG_RE = re.compile(r"[\(\[\{]([^\)\]\{\}]*)[\)\]\{\}]")
+
+# "X but/slowed/sped up ..." meme-title patterns (e.g. "Climax but it makes you
+# rethink life", "Toroka but it's 3am"). These alter or recontextualize the
+# audio; the plain release is preferred.
+_MEME_TITLE_RE = re.compile(r"\bbut\b|\b(if|when)\b.*\b(it|you|me)\b", re.IGNORECASE)
+
+
+def _is_altered_version(title):
+    """True if ``title`` marks an audio-altering version (remix, slowed, etc.)."""
+    t = title or ""
+    if _VERSION_REJECT_RE.search(t):
+        return True
+    if _MEME_TITLE_RE.search(t):
+        return True
+    # Any parenthesised/bracketed tag containing a reject word is a version tag.
+    for tag in _VERSION_TAG_RE.findall(t):
+        if _VERSION_REJECT_RE.search(tag):
+            return True
+    return False
+
+
+def _rank_candidate(title):
+    """Score a candidate title for 'is this the intended official release?'.
+
+    Higher is better. Altered versions get a large negative score so a clean
+    candidate always wins, but they are never discarded outright (fallback
+    keeps the old first-hit behavior when nothing clean exists).
+    """
+    t = title or ""
+    if _is_altered_version(t):
+        return -1000
+    score = 0
+    if _OFFICIAL_MARKERS_RE.search(t):
+        score += 2
+    # Prefer titles that look like a plain "Artist - Track" or "Track" release.
+    if re.search(r"[A-Za-z0-9]", t):
+        score += 1
+    return score
+
+
+def _pick_best_candidate(entries):
+    """Choose the most likely official-release entry from flat search results.
+
+    Returns the entry dict, or ``None`` when ``entries`` is empty. Ties break
+    on original search order (stability of ``max`` with a key keeps first wins).
+    """
+    if not entries:
+        return None
+    return max(entries, key=lambda e: _rank_candidate(e.get("title") or ""))
+
 
 def _build_search_queries(search_query):
     """Build ordered fallback YouTube search specs for ``search_query``."""
@@ -65,8 +144,13 @@ def download_audio(search_query, output_dir=DEFAULT_AUDIO_DIR, max_attempts=6):
     2. ``<base> lyrics`` (top 3 results)
     3. ``<base>`` (top 2 results)
 
-    Skips duplicate video IDs across tiers and retries on download errors such
-    as HTTP 403 Forbidden, age-gating, or unavailable videos. Returns
+    Two passes over the tier chain: the first tries every CLEAN candidate
+    (non-altered title) across all tiers, the second retries altered versions
+    (remix / slowed / sped-up / cover / live / instrumental) only if no clean
+    candidate succeeded — so a clean title in a later tier beats an altered
+    version in an earlier tier, and we never regress to "download nothing".
+    Skips duplicate video IDs and retries on download errors such as HTTP 403
+    Forbidden, age-gating, or unavailable videos. Returns
     ``(title, audio_path, video_id)``.
     """
     output_dir = Path(output_dir)
@@ -90,59 +174,70 @@ def download_audio(search_query, output_dir=DEFAULT_AUDIO_DIR, max_attempts=6):
     attempts = 0
     errors = []
 
-    for query_spec, tier in _build_search_queries(search_query):
+    # Two passes: first try every CLEAN candidate across all tiers (a clean
+    # title in a later tier beats an altered version in an earlier tier); only
+    # if no clean candidate downloads successfully, retry the altered ones.
+    for want_altered in (False, True):
         if attempts >= max_attempts:
             break
-        try:
-            with yt_dlp.YoutubeDL(search_opts) as ydl:
-                info = ydl.extract_info(query_spec, download=False)
-            entries = [e for e in (info.get("entries") or []) if e and e.get("id")]
-        except Exception as exc:  # noqa: BLE001 — fall through to next tier
-            logger.warning("YouTube search failed for %r (%s): %s", query_spec, tier, exc)
-            errors.append(f"[{tier}:search] {exc}")
-            continue
-
-        for entry in entries:
+        for query_spec, tier in _build_search_queries(search_query):
             if attempts >= max_attempts:
                 break
-            video_id = entry["id"]
-            if video_id in tried_ids:
-                continue
-            tried_ids.add(video_id)
-            attempts += 1
-
-            url = entry.get("url") or f"https://www.youtube.com/watch?v={video_id}"
-            title = entry.get("title") or video_id
             try:
-                with yt_dlp.YoutubeDL(download_opts) as ydl:
-                    dl_info = ydl.extract_info(url, download=True)
-                resolved_title = (dl_info or {}).get("title") or title
-                resolved_id = (dl_info or {}).get("id") or video_id
-                audio_path = Path(ydl.prepare_filename(dl_info))
-                if not audio_path.exists():
-                    matches = [p for p in output_dir.glob(f"{resolved_id}.*") if p.suffix != ".part"]
-                    if matches:
-                        audio_path = matches[0]
-                if attempts > 1 or tier != "official_audio":
-                    logger.info(
-                        "Downloaded %r via fallback tier=%s attempt=%d video_id=%s",
+                with yt_dlp.YoutubeDL(search_opts) as ydl:
+                    info = ydl.extract_info(query_spec, download=False)
+                entries = [e for e in (info.get("entries") or []) if e and e.get("id")]
+            except Exception as exc:  # noqa: BLE001 — fall through to next tier
+                logger.warning("YouTube search failed for %r (%s): %s", query_spec, tier, exc)
+                errors.append(f"[{tier}:search] {exc}")
+                continue
+
+            selected = [
+                e for e in entries
+                if _is_altered_version(e.get("title") or "") == want_altered
+            ]
+            for entry in selected:
+                if attempts >= max_attempts:
+                    break
+                video_id = entry["id"]
+                if video_id in tried_ids:
+                    continue
+                tried_ids.add(video_id)
+                attempts += 1
+
+                url = entry.get("url") or f"https://www.youtube.com/watch?v={video_id}"
+                title = entry.get("title") or video_id
+                try:
+                    with yt_dlp.YoutubeDL(download_opts) as ydl:
+                        dl_info = ydl.extract_info(url, download=True)
+                    resolved_title = (dl_info or {}).get("title") or title
+                    resolved_id = (dl_info or {}).get("id") or video_id
+                    audio_path = Path(ydl.prepare_filename(dl_info))
+                    if not audio_path.exists():
+                        matches = [p for p in output_dir.glob(f"{resolved_id}.*") if p.suffix != ".part"]
+                        if matches:
+                            audio_path = matches[0]
+                    if attempts > 1 or tier != "official_audio" or want_altered:
+                        logger.info(
+                            "Downloaded %r via tier=%s attempt=%d video_id=%s altered=%s",
+                            search_query,
+                            tier,
+                            attempts,
+                            resolved_id,
+                            want_altered,
+                        )
+                    return resolved_title, audio_path, resolved_id
+                except Exception as exc:  # noqa: BLE001 — retry next candidate
+                    _cleanup_partial_downloads(output_dir, video_id)
+                    logger.warning(
+                        "Download failed for %r (tier=%s attempt=%d video_id=%s): %s",
                         search_query,
                         tier,
                         attempts,
-                        resolved_id,
+                        video_id,
+                        exc,
                     )
-                return resolved_title, audio_path, resolved_id
-            except Exception as exc:  # noqa: BLE001 — retry next candidate
-                _cleanup_partial_downloads(output_dir, video_id)
-                logger.warning(
-                    "Download failed for %r (tier=%s attempt=%d video_id=%s): %s",
-                    search_query,
-                    tier,
-                    attempts,
-                    video_id,
-                    exc,
-                )
-                errors.append(f"[{tier}:{video_id}] {exc}")
+                    errors.append(f"[{tier}:{video_id}] {exc}")
 
     detail = "; ".join(errors) if errors else "no matching YouTube candidates found"
     raise RuntimeError(f"All {attempts} YouTube download attempts failed for {search_query!r}: {detail}")

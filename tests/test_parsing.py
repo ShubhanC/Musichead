@@ -4,7 +4,13 @@ track→Target mapping, partial-download cleanup. No network, no subprocess.
 
 import pytest
 
-from batch.downloader import _build_search_queries, _cleanup_partial_downloads
+from batch.downloader import (
+    _build_search_queries,
+    _cleanup_partial_downloads,
+    _is_altered_version,
+    _pick_best_candidate,
+    _rank_candidate,
+)
 from batch.ingest import (
     Target,
     _track_to_target,
@@ -12,6 +18,75 @@ from batch.ingest import (
     load_playlists_file,
     normalize_playlist_uri,
 )
+
+
+class TestVersionFilter:
+    """Reject remixes/slowed/sped-up/etc. so the official release is used."""
+
+    @pytest.mark.parametrize(
+        "title",
+        [
+            "Toroka (Remix)",
+            "[SMK] - Climax but it makes you rethink life (low pitch, slowed down)",
+            "Song (Sped Up)",
+            "Song - slowed + reverb",
+            "Song (Nightcore)",
+            "Artist - Song (Official Lyric Video)",
+            "Song (Cover)",
+            "Song (Live at Red Rocks)",
+            "Song (Instrumental)",
+            "Song (Acoustic Version)",
+            "Song (Bass Boosted)",
+            "Song (8D Audio)",
+            "Some Song But It's Slowed",
+            "Song (Fan Made)",
+        ],
+    )
+    def test_altered_versions_rejected(self, title):
+        assert _is_altered_version(title)
+        assert _rank_candidate(title) < 0
+
+    @pytest.mark.parametrize(
+        "title",
+        [
+            "Christian Kuria - Toroka",
+            "SmK - Climax",
+            "Lil Wayne - Lollipop (Audio) Ft. Static Major",
+            "Drake - Hotline Bling",
+            "Toroka",
+            "Climax | Progressive House | NCS",
+            "A Day in the Life",
+            "River Flows in You",
+            "Blinding Lights (Official Video)",
+            "Someone Like You (Official Audio)",
+        ],
+    )
+    def test_clean_titles_kept(self, title):
+        assert not _is_altered_version(title)
+        assert _rank_candidate(title) >= 0
+
+    def test_prefers_clean_over_remix_first_hit(self):
+        entries = [
+            {"id": "a", "title": "Toroka (Remix)"},
+            {"id": "b", "title": "Christian Kuria - Toroka"},
+        ]
+        assert _pick_best_candidate(entries)["id"] == "b"
+
+    def test_prefers_clean_over_slowed_first_hit(self):
+        entries = [
+            {"id": "a", "title": "Climax but it makes you rethink life (slowed down)"},
+            {"id": "b", "title": "SMK - Climax | Progressive House | NCS - Fanmade"},
+            {"id": "c", "title": "SmK - Climax"},
+        ]
+        assert _pick_best_candidate(entries)["id"] == "c"
+
+    def test_falls_back_to_first_hit_when_all_altered(self):
+        # No clean candidate: still return the top-ranked (never download nothing).
+        entries = [{"id": "a", "title": "Song (Remix)"}, {"id": "b", "title": "Song (Slowed)"}]
+        assert _pick_best_candidate(entries)["id"] == "a"
+
+    def test_empty_entries(self):
+        assert _pick_best_candidate([]) is None
 
 
 class TestValidateRedirectUri:
