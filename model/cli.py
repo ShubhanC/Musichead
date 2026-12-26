@@ -115,6 +115,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "query":
         idx = resolve_track_index(dataset, args.track)
         print(f"Query: {dataset.label(idx)}  (dim={vectors.shape[1]}, n={len(dataset)})")
+        print("  (track metadata from Spotify; features extracted locally)")
         results = find_similar(
             idx, dataset, vectorizer, top_k=args.top_k, weights=weights, include_explain=args.explain
         )

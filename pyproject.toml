@@ -29,6 +29,8 @@ dependencies = [
   "torch==2.5.1; sys_platform != 'darwin'",
   "torchaudio==2.5.1; sys_platform != 'darwin'",
   "matplotlib>=3.11.2",
+  "psycopg[binary]>=3.3.11",
+  "pgvector>=0.5.1",
 ]
 
 [dependency-groups]

@@ -273,6 +273,12 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
     color: var(--muted);
     font-size: 11px;
   }
+  .attribution {
+    padding: 8px 12px;
+    color: var(--muted);
+    font-size: 11px;
+    border-top: 1px solid var(--border);
+  }
   .section {
     background: rgba(30, 41, 59, 0.55);
     border: 1px solid var(--border);
@@ -1670,6 +1676,7 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
   animId = requestAnimationFrame(tick);
 })();
 </script>
+<footer class="attribution">Track metadata &amp; playlists from Spotify. Audio features extracted locally from waveforms.</footer>
 </body>
 </html>
 """

@@ -185,6 +185,25 @@ def saved_tracks(sp, source_name="spotify:saved", limit=None, existing_uris=froz
             return
 
 
+_REDIRECT_OK_RE = re.compile(
+    r"^https://[A-Za-z0-9.-]+(:\d+)?(/[^*]*)?$"
+    r"|^http://127\.0\.0\.1(:\d+)?(/[^*]*)?$"
+)
+
+
+def _validate_redirect_uri(uri):
+    """Enforce AGENTS.md §6: HTTPS only, except http://127.0.0.1 for local dev.
+
+    Rejects http://localhost, wildcards, and any other non-loopback host.
+    """
+    if not _REDIRECT_OK_RE.match(uri):
+        raise ValueError(
+            f"SPOTIPY_REDIRECT_URI must be https:// or http://127.0.0.1 "
+            f"(localhost and wildcards are not allowed): {uri!r}"
+        )
+    return uri
+
+
 class _DefaultAuthSpotify:
     """Lazy spotipy client using user-scope auth from the Spotify env vars."""
 
@@ -193,20 +212,24 @@ class _DefaultAuthSpotify:
         from spotipy.oauth2 import SpotifyOAuth
 
         try:
-            self._client = spotipy.Spotify(
-                auth_manager=SpotifyOAuth(
-                    client_id=os.environ["SPOTIPY_CLIENT_ID"],
-                    client_secret=os.environ["SPOTIPY_CLIENT_SECRET"],
-                    redirect_uri=os.environ["SPOTIPY_REDIRECT_URI"],
-                    scope=SCOPE,
-                )
-            )
+            client_id = os.environ["SPOTIPY_CLIENT_ID"]
+            client_secret = os.environ["SPOTIPY_CLIENT_SECRET"]
+            redirect_uri = _validate_redirect_uri(os.environ["SPOTIPY_REDIRECT_URI"])
         except KeyError as exc:
             raise RuntimeError(
                 "Missing Spotify credentials — set SPOTIPY_CLIENT_ID / "
                 "SPOTIPY_CLIENT_SECRET / SPOTIPY_REDIRECT_URI (see "
                 "docs/setup-engine-machines.md)."
             ) from exc
+
+        self._client = spotipy.Spotify(
+            auth_manager=SpotifyOAuth(
+                client_id=client_id,
+                client_secret=client_secret,
+                redirect_uri=redirect_uri,
+                scope=SCOPE,
+            )
+        )
 
     @property
     def client(self):

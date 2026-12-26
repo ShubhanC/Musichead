@@ -5,7 +5,42 @@ track→Target mapping, partial-download cleanup. No network, no subprocess.
 import pytest
 
 from batch.downloader import _build_search_queries, _cleanup_partial_downloads
-from batch.ingest import Target, _track_to_target, load_playlists_file, normalize_playlist_uri
+from batch.ingest import (
+    Target,
+    _track_to_target,
+    _validate_redirect_uri,
+    load_playlists_file,
+    normalize_playlist_uri,
+)
+
+
+class TestValidateRedirectUri:
+    """AGENTS.md §6: HTTPS only, except http://127.0.0.1 for local dev."""
+
+    @pytest.mark.parametrize(
+        "uri",
+        [
+            "https://musichead.example.com/callback",
+            "http://127.0.0.1:8080/callback",
+            "http://127.0.0.1/callback",
+        ],
+    )
+    def test_allowed(self, uri):
+        assert _validate_redirect_uri(uri) == uri
+
+    @pytest.mark.parametrize(
+        "uri",
+        [
+            "http://localhost:8080/callback",  # localhost banned
+            "http://10.0.0.5:8080/callback",  # non-loopback
+            "https://*.example.com/cb",  # wildcard
+            "ftp://127.0.0.1/cb",
+            "",
+        ],
+    )
+    def test_rejected(self, uri):
+        with pytest.raises(ValueError, match="https:// or http://127.0.0.1"):
+            _validate_redirect_uri(uri)
 
 
 class TestNormalizePlaylistUri:
