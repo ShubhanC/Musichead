@@ -35,7 +35,7 @@ class Manifest:
             }
         )
 
-    def ok(self, target, audio_path=None, stem_path=None, video_id=None, elapsed_s=None):
+    def ok(self, target, audio_path=None, stem_path=None, video_id=None, elapsed_s=None, stages=None):
         self._append(
             {
                 "event": "done",
@@ -47,10 +47,11 @@ class Manifest:
                 "audio_path": str(audio_path) if audio_path else None,
                 "stem_path": str(stem_path) if stem_path else None,
                 "elapsed_s": elapsed_s,
+                "stages_s": stages,
             }
         )
 
-    def fail(self, target, stage, error, video_id=None, elapsed_s=None):
+    def fail(self, target, stage, error, video_id=None, elapsed_s=None, stages=None):
         self._append(
             {
                 "event": "fail",
@@ -62,6 +63,7 @@ class Manifest:
                 "video_id": video_id,
                 "error": str(error),
                 "elapsed_s": elapsed_s,
+                "stages_s": stages,
             }
         )
 

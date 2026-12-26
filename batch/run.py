@@ -48,19 +48,25 @@ def _run_sequential(targets, existing, writer, manifest, failures, device, max_d
         audio_path = None
         stems = None
         start = time.time()
+        stages = {}
         manifest.start(target)
         try:
             track_name, audio_path, video_id = download_audio(
                 target.search_query, max_attempts=max_download_attempts
             )
+            stages["download_s"] = round(time.time() - start, 3)
+            t_sep = time.time()
             stems = separate_stems(audio_path, device=device)
+            stages["separate_s"] = round(time.time() - t_sep, 3)
+            t_ex = time.time()
             features = extract_features(track_name, audio_path, stems)
+            stages["extract_s"] = round(time.time() - t_ex, 3)
             writer.write(build_row_safe(target, features))
             manifest.ok(target, audio_path=audio_path, stem_path=stems,
-                        video_id=video_id, elapsed_s=_elapsed_s(start))
+                        video_id=video_id, elapsed_s=_elapsed_s(start), stages=stages)
             summary["ok"] += 1
         except Exception as exc:  # noqa: BLE001 — keep the run alive on task error
-            manifest.fail(target, stage="all", error=exc, elapsed_s=_elapsed_s(start))
+            manifest.fail(target, stage="all", error=exc, elapsed_s=_elapsed_s(start), stages=stages)
             failures.record(target, stage="all", error=exc)
             summary["failed"] += 1
         finally:
@@ -125,7 +131,8 @@ def _run_pipelined(
         else:
             done = [f for f in list(ex_futures) if f.done()]
         for fut in done:
-            target, audio_path, video_id, start = ex_futures.pop(fut)
+            target, audio_path, video_id, start, stages = ex_futures.pop(fut)
+            stages["extract_s"] = round(time.time() - stages.pop("extract_start"), 3)
             try:
                 features = fut.result()
                 writer.write(build_row_safe(target, features))
@@ -135,11 +142,13 @@ def _run_pipelined(
                     stem_path=None,
                     video_id=video_id,
                     elapsed_s=_elapsed_s(start),
+                    stages=stages,
                 )
                 summary["ok"] += 1
             except Exception as exc:  # noqa: BLE001 — keep the run alive on task error
                 manifest.fail(
-                    target, stage="extract", error=exc, video_id=video_id, elapsed_s=_elapsed_s(start)
+                    target, stage="extract", error=exc, video_id=video_id,
+                    elapsed_s=_elapsed_s(start), stages=stages,
                 )
                 failures.record(target, stage="extract", error=exc)
                 summary["failed"] += 1
@@ -172,6 +181,7 @@ def _run_pipelined(
                     target, start = dl_futures.pop(fut)
                     audio_path = None
                     video_id = None
+                    stages = {}
                     try:
                         track_name, audio_path, video_id = fut.result()
                     except Exception as exc:  # noqa: BLE001
@@ -179,29 +189,35 @@ def _run_pipelined(
                         failures.record(target, stage="download", error=exc)
                         summary["failed"] += 1
                         continue
+                    stages["download_s"] = round(time.time() - start, 3)
 
+                    t_sep = time.time()
                     try:
                         stem_ratios = separator.separate_energies(audio_path)
                     except Exception as exc:  # noqa: BLE001
                         cleanup_files(audio_path, None)
+                        stages["separate_s"] = round(time.time() - t_sep, 3)
                         manifest.fail(
-                            target, stage="separate", error=exc, video_id=video_id, elapsed_s=_elapsed_s(start)
+                            target, stage="separate", error=exc, video_id=video_id,
+                            elapsed_s=_elapsed_s(start), stages=stages,
                         )
                         failures.record(target, stage="separate", error=exc)
                         summary["failed"] += 1
                         continue
+                    stages["separate_s"] = round(time.time() - t_sep, 3)
 
                     ex_fut = ex_pool.submit(
                         extract_features, track_name, str(audio_path), None, stem_ratios
                     )
-                    ex_futures[ex_fut] = (target, audio_path, video_id, start)
+                    stages["extract_start"] = time.time()
+                    ex_futures[ex_fut] = (target, audio_path, video_id, start, stages)
                     _drain_extractions(block_until_one=False)
                     _submit_downloads(dl_pool)
                     if len(ex_futures) >= max_ex_inflight:
                         _drain_extractions(block_until_one=True)
     finally:
-        for _, audio_path, _, _ in ex_futures.values():
-            cleanup_files(audio_path, None)
+        for entry in ex_futures.values():
+            cleanup_files(entry[1], None)
         del separator
 
     return summary

@@ -1,0 +1,515 @@
+{
+  "nodes": [
+    {
+      "id": "spotify:track:5jnxxpX2834SB6LJ0S73Uz",
+      "index": 0,
+      "label": "Lil Wayne, Static Major \u2014 Lollipop (Album Version (Explicit))",
+      "short_label": "Lollipop (Album Version (Ex\u2026",
+      "artist": "Lil Wayne, Static Major",
+      "track_name": "Lollipop (Album Version (Explicit))",
+      "source_playlist": "spotify:playlist:4E0uHZYTeyablDcenbJ4De",
+      "bpm": 147.9949188232422,
+      "key": "F major"
+    },
+    {
+      "id": "spotify:track:2q4rjDy9WhaN3o9MvDbO21",
+      "index": 1,
+      "label": "Soulja Boy - Kiss Me Thru the Phone",
+      "short_label": "Soulja Boy - Kiss Me Thru t\u2026",
+      "artist": "Soulja Boy, Sammie",
+      "track_name": "Soulja Boy - Kiss Me Thru the Phone",
+      "source_playlist": "spotify:playlist:4E0uHZYTeyablDcenbJ4De",
+      "bpm": 150.22531127929688,
+      "key": "D major"
+    },
+    {
+      "id": "spotify:track:2kQuhkFX7uSVepCD3h29g5",
+      "index": 2,
+      "label": "Akon - Smack That (Official Music Video) ft. Eminem",
+      "short_label": "Akon - Smack That (Official\u2026",
+      "artist": "Akon, Eminem",
+      "track_name": "Akon - Smack That (Official Music Video) ft. Eminem",
+      "source_playlist": "spotify:playlist:4E0uHZYTeyablDcenbJ4De",
+      "bpm": 119.0912628173828,
+      "key": "F minor"
+    },
+    {
+      "id": "spotify:track:5A6OHHy73AR5tLxgTc98zz",
+      "index": 3,
+      "label": "Wiz Khalifa - Black And Yellow [Official Music Video]",
+      "short_label": "Wiz Khalifa - Black And Yel\u2026",
+      "artist": "Wiz Khalifa",
+      "track_name": "Wiz Khalifa - Black And Yellow [Official Music Video]",
+      "source_playlist": "spotify:playlist:4E0uHZYTeyablDcenbJ4De",
+      "bpm": 163.94845581054688,
+      "key": "G major"
+    },
+    {
+      "id": "spotify:track:2wAJTrFhCnQyNSD3oUgTZO",
+      "index": 4,
+      "label": "J. Cole \u2013 Work Out (Official Music Video)",
+      "short_label": "J. Cole \u2013 Work Out (Officia\u2026",
+      "artist": "J. Cole",
+      "track_name": "J. Cole \u2013 Work Out (Official Music Video)",
+      "source_playlist": "spotify:playlist:4E0uHZYTeyablDcenbJ4De",
+      "bpm": 93.01698303222656,
+      "key": "G minor"
+    },
+    {
+      "id": "spotify:track:0b4M7hd7mzLTm99MrMeZsp",
+      "index": 5,
+      "label": "Lil Wayne - She Will (Visualizer) ft. Drake",
+      "short_label": "Lil Wayne - She Will (Visua\u2026",
+      "artist": "Lil Wayne, Drake",
+      "track_name": "Lil Wayne - She Will (Visualizer) ft. Drake",
+      "source_playlist": "spotify:playlist:4E0uHZYTeyablDcenbJ4De",
+      "bpm": 100.81954193115234,
+      "key": "C minor"
+    },
+    {
+      "id": "spotify:track:4BycRneKmOs6MhYG9THsuX",
+      "index": 6,
+      "label": "Drake - Find Your Love (Extended Version)",
+      "short_label": "Drake - Find Your Love (Ext\u2026",
+      "artist": "Drake",
+      "track_name": "Drake - Find Your Love (Extended Version)",
+      "source_playlist": "spotify:playlist:4E0uHZYTeyablDcenbJ4De",
+      "bpm": 96.12918853759766,
+      "key": "E major"
+    },
+    {
+      "id": "spotify:track:6cmm1LMvZdB5zsCwX5BjqE",
+      "index": 7,
+      "label": "Jay Sean - Down (Lyrics) ft. Lil Wayne",
+      "short_label": "Jay Sean - Down (Lyrics) ft\u2026",
+      "artist": "Jay Sean, Lil Wayne",
+      "track_name": "Jay Sean - Down (Lyrics) ft. Lil Wayne",
+      "source_playlist": "spotify:playlist:4E0uHZYTeyablDcenbJ4De",
+      "bpm": 132.04739379882812,
+      "key": "F# minor"
+    },
+    {
+      "id": "spotify:track:30cSNer6TV8x2utjULVeQ5",
+      "index": 8,
+      "label": "Rihanna - SOS (Official Music Video)",
+      "short_label": "Rihanna - SOS (Official Mus\u2026",
+      "artist": "Rihanna",
+      "track_name": "Rihanna - SOS (Official Music Video)",
+      "source_playlist": "spotify:playlist:4E0uHZYTeyablDcenbJ4De",
+      "bpm": 136.99517822265625,
+      "key": "G minor"
+    },
+    {
+      "id": "spotify:track:7udsBKuqnJ5csWTAkR0vEI",
+      "index": 9,
+      "label": "Drake, Birdman \u2014 We'll Be Fine",
+      "short_label": "We'll Be Fine",
+      "artist": "Drake, Birdman",
+      "track_name": "We'll Be Fine",
+      "source_playlist": "spotify:playlist:4E0uHZYTeyablDcenbJ4De",
+      "bpm": 95.85009002685548,
+      "key": "E major"
+    },
+    {
+      "id": "spotify:track:2ENexcMEMsYk0rVJigVD3i",
+      "index": 10,
+      "label": "Rihanna - Only Girl (In The World)",
+      "short_label": "Rihanna - Only Girl (In The\u2026",
+      "artist": "Rihanna",
+      "track_name": "Rihanna - Only Girl (In The World)",
+      "source_playlist": "spotify:playlist:4E0uHZYTeyablDcenbJ4De",
+      "bpm": 125.9521026611328,
+      "key": "B minor"
+    },
+    {
+      "id": "spotify:track:4kdfjhj9xNkYU0R8xlDy8k",
+      "index": 11,
+      "label": "Drake \u2014 6 Man",
+      "short_label": "6 Man",
+      "artist": "Drake",
+      "track_name": "6 Man",
+      "source_playlist": "spotify:playlist:4E0uHZYTeyablDcenbJ4De",
+      "bpm": 156.05528259277344,
+      "key": "Ab minor"
+    },
+    {
+      "id": "spotify:track:3a8tAZFJxlmBwOtrf5L1oC",
+      "index": 12,
+      "label": "Drake \u2014 6 God",
+      "short_label": "6 God",
+      "artist": "Drake",
+      "track_name": "6 God",
+      "source_playlist": "spotify:playlist:4E0uHZYTeyablDcenbJ4De",
+      "bpm": 105.5103988647461,
+      "key": "D minor"
+    },
+    {
+      "id": "spotify:track:5WoaF1B5XIEnWfmb5NZikf",
+      "index": 13,
+      "label": "Miguel - Sky Walker (Official Video) ft. Travis Scott",
+      "short_label": "Miguel - Sky Walker (Offici\u2026",
+      "artist": "Miguel, Travis Scott",
+      "track_name": "Miguel - Sky Walker (Official Video) ft. Travis Scott",
+      "source_playlist": "spotify:playlist:4E0uHZYTeyablDcenbJ4De",
+      "bpm": 146.13565063476562,
+      "key": "Bb major"
+    },
+    {
+      "id": "spotify:track:3cM1GiA3OqESGO5zEZATAP",
+      "index": 14,
+      "label": "Travis Scott - Backyard (Official Audio)",
+      "short_label": "Travis Scott - Backyard (Of\u2026",
+      "artist": "Travis Scott",
+      "track_name": "Travis Scott - Backyard (Official Audio)",
+      "source_playlist": "spotify:playlist:4E0uHZYTeyablDcenbJ4De",
+      "bpm": 139.64402770996094,
+      "key": "C# minor"
+    },
+    {
+      "id": "spotify:track:3jDdpx9PMlfMBS5tOBHFm9",
+      "index": 15,
+      "label": "Mark Morrison - Return of the Mack (Official Music Video)",
+      "short_label": "Mark Morrison - Return of t\u2026",
+      "artist": "Mark Morrison",
+      "track_name": "Mark Morrison - Return of the Mack (Official Music Video)",
+      "source_playlist": "spotify:playlist:4E0uHZYTeyablDcenbJ4De",
+      "bpm": 95.41747283935548,
+      "key": "G major"
+    },
+    {
+      "id": "spotify:track:4Kz4RdRCceaA9VgTqBhBfa",
+      "index": 16,
+      "label": "Drake, Lil Wayne \u2014 The Motto",
+      "short_label": "The Motto",
+      "artist": "Drake, Lil Wayne",
+      "track_name": "The Motto",
+      "source_playlist": "spotify:playlist:4E0uHZYTeyablDcenbJ4De",
+      "bpm": 101.02482604980467,
+      "key": "B minor"
+    },
+    {
+      "id": "spotify:track:2uwnP6tZVVmTovzX5ELooy",
+      "index": 17,
+      "label": "J. Cole - Power Trip (Lyric) ft. Miguel",
+      "short_label": "J. Cole - Power Trip (Lyric\u2026",
+      "artist": "J. Cole, Miguel",
+      "track_name": "J. Cole - Power Trip (Lyric) ft. Miguel",
+      "source_playlist": "spotify:playlist:4E0uHZYTeyablDcenbJ4De",
+      "bpm": 99.98397064208984,
+      "key": "Bb minor"
+    },
+    {
+      "id": "spotify:track:03MWa1FMygR3RrQoQytsjS",
+      "index": 18,
+      "label": "Kid Cudi \u2014 Cudi Zone",
+      "short_label": "Cudi Zone",
+      "artist": "Kid Cudi",
+      "track_name": "Cudi Zone",
+      "source_playlist": "spotify:playlist:4E0uHZYTeyablDcenbJ4De",
+      "bpm": 134.79173278808594,
+      "key": "A minor"
+    },
+    {
+      "id": "spotify:track:34ceTg8ChN5HjrqiIYCn9Q",
+      "index": 19,
+      "label": "Ne-Yo - Miss Independent [Official Video]",
+      "short_label": "Ne-Yo - Miss Independent [O\u2026",
+      "artist": "Ne-Yo",
+      "track_name": "Ne-Yo - Miss Independent [Official Video]",
+      "source_playlist": "spotify:playlist:4E0uHZYTeyablDcenbJ4De",
+      "bpm": 85.93566131591797,
+      "key": "C# major"
+    },
+    {
+      "id": "spotify:track:0m1KYWlT6LhFRBDVq9UNx4",
+      "index": 20,
+      "label": "Drake - HYFR (Hell Ya Fucking Right) (Explicit) ft. Lil Wayne",
+      "short_label": "Drake - HYFR (Hell Ya Fucki\u2026",
+      "artist": "Drake, Lil Wayne",
+      "track_name": "Drake - HYFR (Hell Ya Fucking Right) (Explicit) ft. Lil Wayne",
+      "source_playlist": "spotify:playlist:4E0uHZYTeyablDcenbJ4De",
+      "bpm": 139.75341796875,
+      "key": "G minor"
+    },
+    {
+      "id": "spotify:track:7pas6O1LYbaeChEFQBhPFU",
+      "index": 21,
+      "label": "Travis Scott \u2014 coordinate",
+      "short_label": "coordinate",
+      "artist": "Travis Scott",
+      "track_name": "coordinate",
+      "source_playlist": "spotify:playlist:4E0uHZYTeyablDcenbJ4De",
+      "bpm": 151.30076599121094,
+      "key": "Bb minor"
+    },
+    {
+      "id": "spotify:track:2cDCojn6uIBM6A5xTAbl3H",
+      "index": 22,
+      "label": "Kendrick Lamar, MC Eiht \u2014 m.A.A.d city",
+      "short_label": "m.A.A.d city",
+      "artist": "Kendrick Lamar, MC Eiht",
+      "track_name": "m.A.A.d city",
+      "source_playlist": "spotify:playlist:4E0uHZYTeyablDcenbJ4De",
+      "bpm": 148.93881225585938,
+      "key": "C# minor"
+    },
+    {
+      "id": "spotify:track:66TxPMqbyDLJOusYH4o93n",
+      "index": 23,
+      "label": "Lil Wayne - MegaMan (Visualizer)",
+      "short_label": "Lil Wayne - MegaMan (Visual\u2026",
+      "artist": "Lil Wayne",
+      "track_name": "Lil Wayne - MegaMan (Visualizer)",
+      "source_playlist": "spotify:playlist:4E0uHZYTeyablDcenbJ4De",
+      "bpm": 153.85154724121094,
+      "key": "A minor"
+    }
+  ],
+  "edges": [
+    {
+      "source": "spotify:track:5jnxxpX2834SB6LJ0S73Uz",
+      "target": "spotify:track:2kQuhkFX7uSVepCD3h29g5",
+      "weight": 0.265192
+    },
+    {
+      "source": "spotify:track:5jnxxpX2834SB6LJ0S73Uz",
+      "target": "spotify:track:3jDdpx9PMlfMBS5tOBHFm9",
+      "weight": 0.26261115074157715
+    },
+    {
+      "source": "spotify:track:5jnxxpX2834SB6LJ0S73Uz",
+      "target": "spotify:track:3a8tAZFJxlmBwOtrf5L1oC",
+      "weight": 0.193311
+    },
+    {
+      "source": "spotify:track:2q4rjDy9WhaN3o9MvDbO21",
+      "target": "spotify:track:5A6OHHy73AR5tLxgTc98zz",
+      "weight": 0.4102891981601715
+    },
+    {
+      "source": "spotify:track:2q4rjDy9WhaN3o9MvDbO21",
+      "target": "spotify:track:66TxPMqbyDLJOusYH4o93n",
+      "weight": 0.38606807589530945
+    },
+    {
+      "source": "spotify:track:2q4rjDy9WhaN3o9MvDbO21",
+      "target": "spotify:track:5WoaF1B5XIEnWfmb5NZikf",
+      "weight": 0.269617
+    },
+    {
+      "source": "spotify:track:2kQuhkFX7uSVepCD3h29g5",
+      "target": "spotify:track:3cM1GiA3OqESGO5zEZATAP",
+      "weight": 0.4604923129081726
+    },
+    {
+      "source": "spotify:track:2kQuhkFX7uSVepCD3h29g5",
+      "target": "spotify:track:34ceTg8ChN5HjrqiIYCn9Q",
+      "weight": 0.44513916969299316
+    },
+    {
+      "source": "spotify:track:2kQuhkFX7uSVepCD3h29g5",
+      "target": "spotify:track:03MWa1FMygR3RrQoQytsjS",
+      "weight": 0.418572
+    },
+    {
+      "source": "spotify:track:5A6OHHy73AR5tLxgTc98zz",
+      "target": "spotify:track:30cSNer6TV8x2utjULVeQ5",
+      "weight": 0.36792510747909546
+    },
+    {
+      "source": "spotify:track:5A6OHHy73AR5tLxgTc98zz",
+      "target": "spotify:track:3cM1GiA3OqESGO5zEZATAP",
+      "weight": 0.326984
+    },
+    {
+      "source": "spotify:track:2wAJTrFhCnQyNSD3oUgTZO",
+      "target": "spotify:track:4Kz4RdRCceaA9VgTqBhBfa",
+      "weight": 0.560401
+    },
+    {
+      "source": "spotify:track:2wAJTrFhCnQyNSD3oUgTZO",
+      "target": "spotify:track:3a8tAZFJxlmBwOtrf5L1oC",
+      "weight": 0.472235
+    },
+    {
+      "source": "spotify:track:2wAJTrFhCnQyNSD3oUgTZO",
+      "target": "spotify:track:0b4M7hd7mzLTm99MrMeZsp",
+      "weight": 0.45365816354751587
+    },
+    {
+      "source": "spotify:track:2wAJTrFhCnQyNSD3oUgTZO",
+      "target": "spotify:track:4kdfjhj9xNkYU0R8xlDy8k",
+      "weight": 0.215664
+    },
+    {
+      "source": "spotify:track:2wAJTrFhCnQyNSD3oUgTZO",
+      "target": "spotify:track:2uwnP6tZVVmTovzX5ELooy",
+      "weight": 0.322937
+    },
+    {
+      "source": "spotify:track:2wAJTrFhCnQyNSD3oUgTZO",
+      "target": "spotify:track:7pas6O1LYbaeChEFQBhPFU",
+      "weight": 0.390617
+    },
+    {
+      "source": "spotify:track:0b4M7hd7mzLTm99MrMeZsp",
+      "target": "spotify:track:4Kz4RdRCceaA9VgTqBhBfa",
+      "weight": 0.5153821706771851
+    },
+    {
+      "source": "spotify:track:0b4M7hd7mzLTm99MrMeZsp",
+      "target": "spotify:track:2uwnP6tZVVmTovzX5ELooy",
+      "weight": 0.41721028089523315
+    },
+    {
+      "source": "spotify:track:0b4M7hd7mzLTm99MrMeZsp",
+      "target": "spotify:track:0m1KYWlT6LhFRBDVq9UNx4",
+      "weight": 0.325843
+    },
+    {
+      "source": "spotify:track:4BycRneKmOs6MhYG9THsuX",
+      "target": "spotify:track:03MWa1FMygR3RrQoQytsjS",
+      "weight": 0.589599
+    },
+    {
+      "source": "spotify:track:4BycRneKmOs6MhYG9THsuX",
+      "target": "spotify:track:2ENexcMEMsYk0rVJigVD3i",
+      "weight": 0.576504111289978
+    },
+    {
+      "source": "spotify:track:4BycRneKmOs6MhYG9THsuX",
+      "target": "spotify:track:34ceTg8ChN5HjrqiIYCn9Q",
+      "weight": 0.386245
+    },
+    {
+      "source": "spotify:track:4BycRneKmOs6MhYG9THsuX",
+      "target": "spotify:track:6cmm1LMvZdB5zsCwX5BjqE",
+      "weight": 0.292075
+    },
+    {
+      "source": "spotify:track:4BycRneKmOs6MhYG9THsuX",
+      "target": "spotify:track:5WoaF1B5XIEnWfmb5NZikf",
+      "weight": 0.28283
+    },
+    {
+      "source": "spotify:track:4BycRneKmOs6MhYG9THsuX",
+      "target": "spotify:track:2uwnP6tZVVmTovzX5ELooy",
+      "weight": 0.322631
+    },
+    {
+      "source": "spotify:track:6cmm1LMvZdB5zsCwX5BjqE",
+      "target": "spotify:track:2ENexcMEMsYk0rVJigVD3i",
+      "weight": 0.386108
+    },
+    {
+      "source": "spotify:track:6cmm1LMvZdB5zsCwX5BjqE",
+      "target": "spotify:track:03MWa1FMygR3RrQoQytsjS",
+      "weight": 0.341909
+    },
+    {
+      "source": "spotify:track:6cmm1LMvZdB5zsCwX5BjqE",
+      "target": "spotify:track:4kdfjhj9xNkYU0R8xlDy8k",
+      "weight": 0.223358
+    },
+    {
+      "source": "spotify:track:6cmm1LMvZdB5zsCwX5BjqE",
+      "target": "spotify:track:5WoaF1B5XIEnWfmb5NZikf",
+      "weight": 0.275299
+    },
+    {
+      "source": "spotify:track:30cSNer6TV8x2utjULVeQ5",
+      "target": "spotify:track:2ENexcMEMsYk0rVJigVD3i",
+      "weight": 0.333963
+    },
+    {
+      "source": "spotify:track:30cSNer6TV8x2utjULVeQ5",
+      "target": "spotify:track:3jDdpx9PMlfMBS5tOBHFm9",
+      "weight": 0.230386
+    },
+    {
+      "source": "spotify:track:7udsBKuqnJ5csWTAkR0vEI",
+      "target": "spotify:track:4Kz4RdRCceaA9VgTqBhBfa",
+      "weight": 0.4743890166282654
+    },
+    {
+      "source": "spotify:track:7udsBKuqnJ5csWTAkR0vEI",
+      "target": "spotify:track:2cDCojn6uIBM6A5xTAbl3H",
+      "weight": 0.38124334812164307
+    },
+    {
+      "source": "spotify:track:7udsBKuqnJ5csWTAkR0vEI",
+      "target": "spotify:track:66TxPMqbyDLJOusYH4o93n",
+      "weight": 0.3612692952156067
+    },
+    {
+      "source": "spotify:track:7udsBKuqnJ5csWTAkR0vEI",
+      "target": "spotify:track:3a8tAZFJxlmBwOtrf5L1oC",
+      "weight": 0.350154
+    },
+    {
+      "source": "spotify:track:2ENexcMEMsYk0rVJigVD3i",
+      "target": "spotify:track:03MWa1FMygR3RrQoQytsjS",
+      "weight": 0.56395
+    },
+    {
+      "source": "spotify:track:2ENexcMEMsYk0rVJigVD3i",
+      "target": "spotify:track:34ceTg8ChN5HjrqiIYCn9Q",
+      "weight": 0.422755
+    },
+    {
+      "source": "spotify:track:4kdfjhj9xNkYU0R8xlDy8k",
+      "target": "spotify:track:7pas6O1LYbaeChEFQBhPFU",
+      "weight": 0.435386
+    },
+    {
+      "source": "spotify:track:3a8tAZFJxlmBwOtrf5L1oC",
+      "target": "spotify:track:4Kz4RdRCceaA9VgTqBhBfa",
+      "weight": 0.394269
+    },
+    {
+      "source": "spotify:track:5WoaF1B5XIEnWfmb5NZikf",
+      "target": "spotify:track:34ceTg8ChN5HjrqiIYCn9Q",
+      "weight": 0.385555
+    },
+    {
+      "source": "spotify:track:3cM1GiA3OqESGO5zEZATAP",
+      "target": "spotify:track:34ceTg8ChN5HjrqiIYCn9Q",
+      "weight": 0.492617
+    },
+    {
+      "source": "spotify:track:3cM1GiA3OqESGO5zEZATAP",
+      "target": "spotify:track:03MWa1FMygR3RrQoQytsjS",
+      "weight": 0.48660022020339966
+    },
+    {
+      "source": "spotify:track:3jDdpx9PMlfMBS5tOBHFm9",
+      "target": "spotify:track:0m1KYWlT6LhFRBDVq9UNx4",
+      "weight": 0.372536
+    },
+    {
+      "source": "spotify:track:4Kz4RdRCceaA9VgTqBhBfa",
+      "target": "spotify:track:7pas6O1LYbaeChEFQBhPFU",
+      "weight": 0.297407
+    },
+    {
+      "source": "spotify:track:4Kz4RdRCceaA9VgTqBhBfa",
+      "target": "spotify:track:2cDCojn6uIBM6A5xTAbl3H",
+      "weight": 0.463818
+    },
+    {
+      "source": "spotify:track:4Kz4RdRCceaA9VgTqBhBfa",
+      "target": "spotify:track:66TxPMqbyDLJOusYH4o93n",
+      "weight": 0.426141
+    },
+    {
+      "source": "spotify:track:03MWa1FMygR3RrQoQytsjS",
+      "target": "spotify:track:0m1KYWlT6LhFRBDVq9UNx4",
+      "weight": 0.240828
+    },
+    {
+      "source": "spotify:track:2cDCojn6uIBM6A5xTAbl3H",
+      "target": "spotify:track:66TxPMqbyDLJOusYH4o93n",
+      "weight": 0.30815
+    }
+  ]
+}
