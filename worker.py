@@ -52,8 +52,14 @@ def separate_stems(audio_path, output_dir="separated", device=None):
     if device is None:
         import torch
 
-        # Skip MPS: demucs 4.1.0 + torch 2.5.1 hits conv1d >65536 output channels error.
-        device = "cuda" if torch.cuda.is_available() else "cpu"
+        if torch.cuda.is_available():
+            device = "cuda"
+        elif torch.backends.mps.is_available() and tuple(
+            int(p) for p in torch.__version__.split("+", 1)[0].split(".")[:2] if p.isdigit()
+        ) >= (2, 6):
+            device = "mps"
+        else:
+            device = "cpu"
     command = [sys.executable, "-m", "demucs", "-d", device, audio_path, "-o", output_dir]
     
     try:

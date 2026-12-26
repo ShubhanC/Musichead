@@ -40,7 +40,7 @@ This file provides strict guidance for Claude Code (claude.ai/code) or any agent
 
 ## 4. Key Constraints & Data Routing Rules (CRITICAL)
 
-*   **Strict Dependency Lock (PyTorch)**: PyTorch must remain locked at `2.5.1`. Upgrading to `2.6.0` breaks Demucs helper libraries (`dora-search`) due to missing internal modules (`torch._utils_internal.get_file_path`). 
+*   **PyTorch Versions by Platform**: Apple Silicon (`arm64`) uses `torch==2.16.0` (`torchaudio==2.11.1`) to fix the MPS `conv1d > 65536` output-length crash (`demucs 4.1.0` no longer requires `dora-search`). Intel macOS stays on `2.2.2`; Linux/Windows CUDA installs stay on `2.5.1`. 
 *   **Subprocess Pathing (The Ghost Path Trap)**: When executing Demucs from Python, **always** use `sys.executable -m demucs` instead of `demucs` to stay inside the uv project environment.
 *   **Zero-Footprint Storage Rule**: Immediately after feature extraction, the worker must execute `os.remove()` on the MP3 and `shutil.rmtree()` on the Demucs separated stems to keep local disk usage near zero.
 *   **Essentia C++ Safe Parsing**: Never use standard Python `in` operators to parse Essentia text metadata. Always use `es_features.descriptorNames()` to avoid C++ binding crashes when tags are missing.

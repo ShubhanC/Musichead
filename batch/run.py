@@ -6,7 +6,7 @@ Redis-free single-process batch runner. Entry points:
     uv run python -m batch.run --playlists "spotify:playlist:...  spotify:playlist:..."
 
 Drives the same code path from a CLI (1660 Ti) or a Jupyter notebook (cluster).
-Demucs prefers CUDA, then CPU (skips MPS); ``--device`` overrides this.
+Demucs prefers CUDA, then MPS (torch >= 2.6), then CPU; ``--device`` overrides this.
 """
 
 import argparse
@@ -193,7 +193,7 @@ def main(argv=None):
         "--device",
         default=None,
         help="Demucs device ('cuda' / 'cuda:0' / 'mps' / 'cpu'). "
-             "Default: CUDA, then CPU (MPS skipped due to torch 2.5.1/demucs conv1d limit).",
+             "Default: CUDA, then MPS (torch >= 2.6), then CPU.",
     )
     args = parser.parse_args(argv)
 

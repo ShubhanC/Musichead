@@ -87,15 +87,16 @@ def _track_to_target(track, source_playlist, seen_uris):
     seen_uris.add(uri)
     artists = [a["name"] for a in (track.get("artists") or []) if a and a.get("name")]
     album_obj = track.get("album") or {}
-    album = album_obj.get("name", "")
-    release_date = album_obj.get("release_date", "")
+    album = album_obj.get("name") or ""
+    release_date = album_obj.get("release_date") or ""
+    name = track.get("name") or ""
     search_query = SEARCH_TEMPLATE.format(
-        artist=artists[0] if artists else "", track=track.get("name", "")
+        artist=artists[0] if artists else "", track=name
     )
     return Target(
         id=uri,
         search_query=search_query,
-        name=track.get("name", ""),
+        name=name,
         artists=artists,
         album=album,
         release_year=release_date[:4] if len(release_date) >= 4 else "",

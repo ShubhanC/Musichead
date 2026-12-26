@@ -5,7 +5,7 @@ Changes vs. the legacy ``worker.py``:
   query) using ``ytsearchN:`` (``ytmsearch1:`` is unsupported in yt-dlp 2026.8.19),
   skipping duplicate video IDs when retrying 403/age-gated/unavailable results
 - stores temporary MP3s by ``%(id)s.mp3`` to avoid filename-sanitization issues
-- runs Demucs via ``sys.executable -m demucs`` defaulting to CUDA, then CPU (skipping MPS)
+- runs Demucs via ``sys.executable -m demucs`` defaulting to CUDA, then MPS (torch>=2.6), then CPU
 - returns the YouTube ``video_id`` so the run manifest can record the resolved source
 """
 
@@ -143,15 +143,23 @@ def download_audio(search_query, output_dir=DEFAULT_AUDIO_DIR, max_attempts=6):
 
 
 def _default_demucs_device():
-    """Choose CUDA when available, otherwise CPU.
+    """Choose CUDA, then MPS (torch >= 2.6), otherwise CPU.
 
-    Skips MPS because ``demucs 4.1.0`` + ``torch 2.5.1`` crashes on MPS with
-    ``NotImplementedError: Output channels > 65536 not supported at the MPS device``
-    (even with ``PYTORCH_ENABLE_MPS_FALLBACK=1``).
+    Skips MPS on ``torch < 2.6`` because ``demucs 4.1.0`` + ``torch 2.5.1``
+    crashes on MPS with ``NotImplementedError: Output channels > 65536``
+    (fixed in newer PyTorch, verified on ``torch 2.16.0``).
     """
     import torch
 
-    return "cuda" if torch.cuda.is_available() else "cpu"
+    if torch.cuda.is_available():
+        return "cuda"
+    if torch.backends.mps.is_available():
+        ver = tuple(
+            int(p) for p in torch.__version__.split("+", 1)[0].split(".")[:2] if p.isdigit()
+        )
+        if ver >= (2, 6):
+            return "mps"
+    return "cpu"
 
 
 def separate_stems(audio_path, output_dir=DEFAULT_STEMS_DIR, device=None):
@@ -159,7 +167,7 @@ def separate_stems(audio_path, output_dir=DEFAULT_STEMS_DIR, device=None):
 
     Always invoked as ``sys.executable -m demucs`` per AGENTS.md. Pass
     ``device="cuda"`` (or ``"cuda:<n>"``) to select a specific CUDA GPU.
-    Otherwise prefer CUDA, then CPU (explicit devices override this).
+    Otherwise prefer CUDA, then MPS (torch >= 2.6), then CPU.
     Returns the stems directory ``<output_dir>/htdemucs/<base_name>``.
     """
     output_dir = Path(output_dir)

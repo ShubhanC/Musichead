@@ -24,19 +24,22 @@ dependencies = [
   "llvmlite==0.45.1; sys_platform == 'darwin' and platform_machine == 'x86_64'",
   "torch==2.2.2; sys_platform == 'darwin' and platform_machine == 'x86_64'",
   "torchaudio==2.2.2; sys_platform == 'darwin' and platform_machine == 'x86_64'",
-  "torch==2.5.1; sys_platform != 'darwin' or platform_machine != 'x86_64'",
-  "torchaudio==2.5.1; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+  "torch==2.16.0; sys_platform == 'darwin' and platform_machine == 'arm64'",
+  "torchaudio==2.11.1; sys_platform == 'darwin' and platform_machine == 'arm64'",
+  "torch==2.5.1; sys_platform != 'darwin'",
+  "torchaudio==2.5.1; sys_platform != 'darwin'",
   "matplotlib>=3.11.2",
 ]
 
 # On macOS Intel, uv uses torch/torchaudio 2.2.2 because newer PyPI releases
-# do not publish Intel-mac wheels. For GPU machines
-# install a CUDA wheel explicitly (see docs/setup-engine-machines.md):
+# do not publish Intel-mac wheels. On Apple Silicon (arm64), torch 2.16.0 fixes
+# the MPS conv1d (>65536 output length) crash with Demucs 4.1.0 (which no longer
+# depends on dora-search). For CUDA GPU machines, install a CUDA wheel explicitly
+# (see docs/setup-engine-machines.md):
 #   1660 Ti (Turing/sm_75):  pip install torch==2.5.1 torchaudio==2.5.1 \
 #                              --index-url https://download.pytorch.org/whl/cu124
 #   H200 cluster (cu128):    pip install torch==2.5.1 torchaudio==2.5.1 \
 #                              --index-url https://download.pytorch.org/whl/cu128
-# Keep torch below 2.6 — Demucs breaks on >=2.6 (AGENTS.md).
 
 [tool.uv]
 package = false
