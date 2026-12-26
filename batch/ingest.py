@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 SCOPE = ["user-library-read", "playlist-read-collaborative", "playlist-read-private"]
 _RETRYABLE_STATUSES = {429, 500, 502, 503, 504}
-_PLAYLIST_URL_RE = re.compile(r"open\.spotify\.com/playlist/([A-Za-z0-9]+)")
+_PLAYLIST_URL_RE = re.compile(r"open\.spotify\.com/(?:intl-[a-z]{2}/)?playlist/([A-Za-z0-9]+)")
 _PLAYLIST_URI_RE = re.compile(r"^spotify:playlist:([A-Za-z0-9]+)$")
 _PLAYLIST_ID_RE = re.compile(r"^[A-Za-z0-9]{15,}$")
 

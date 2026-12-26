@@ -31,6 +31,19 @@ dependencies = [
   "matplotlib>=3.11.2",
 ]
 
+[dependency-groups]
+dev = [
+  "pytest>=8.4,<9",
+  "pyflakes>=3.4,<4",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-m 'not slow'"
+markers = [
+    "slow: tests that load real models/audio (opt-in via -m slow)",
+]
+
 # On macOS Intel, uv uses torch/torchaudio 2.2.2 because newer PyPI releases
 # do not publish Intel-mac wheels. On Apple Silicon (arm64), torch 2.16.0 fixes
 # the MPS conv1d (>65536 output length) crash with Demucs 4.1.0 (which no longer

@@ -92,7 +92,10 @@ class CsvWriter:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         is_new = not self.path.exists()
-        if not is_new:
+        if is_new:
+            # Fresh file: always write the header first.
+            self._needs_header = True
+        else:
             with open(self.path, newline="", encoding="utf-8") as f:
                 existing_header = next(csv.reader(f), [])
             if existing_header and existing_header != HEADER:
@@ -102,7 +105,10 @@ class CsvWriter:
                     f"{len(HEADER)}). Back it up or move it, then re-extract; "
                     f"appending would silently misalign rows."
                 )
-        self._needs_header = is_new
+            # Existing file with a matching header: append only. An existing
+            # but *headerless* file (e.g. a killed run's output) still needs the
+            # header before any data row, or rows land misaligned.
+            self._needs_header = not existing_header
         self._f = open(self.path, "a", newline="", encoding="utf-8")
         self._writer = csv.DictWriter(self._f, fieldnames=HEADER)
         if self._needs_header:

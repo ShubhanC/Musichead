@@ -34,7 +34,11 @@ _QUERY_SUFFIX_RE = re.compile(r"\s+(official audio|official video|lyrics?|audio)
 def _build_search_queries(search_query):
     """Build ordered fallback YouTube search specs for ``search_query``."""
     cleaned = search_query.strip()
-    base = _QUERY_SUFFIX_RE.sub("", cleaned).strip() or cleaned
+    stripped = _QUERY_SUFFIX_RE.sub("", cleaned).strip()
+    # Only fall back to ``cleaned`` when stripping removed nothing or left a
+    # bare suffix word (e.g. "official audio" -> "official"); otherwise the
+    # tier template would stack a second suffix ("official official audio").
+    base = cleaned if stripped in ("", cleaned, "official", "lyrics") else stripped
     return [
         (f"ytsearch3:{base} official audio", "official_audio"),
         (f"ytsearch3:{base} lyrics", "lyrics"),

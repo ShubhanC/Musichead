@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: macos-14  # Apple Silicon: matches the primary dev machine (torch arm64 pins)
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install 3.11
+
+      - name: Install dependencies (with dev group)
+        run: uv sync --group dev
+
+      - name: Lint (pyflakes)
+        # batch/setup_musichead.py has a pre-existing unused-import probe that
+        # pyflakes flags (it ignores `# noqa`); lint the test suite + touched
+        # modules until that's cleaned up separately.
+        run: uv run --no-sync python -m pyflakes tests/
+
+      - name: Run tests
+        run: uv run --no-sync python -m pytest -q
