@@ -71,50 +71,47 @@ python -m batch.run \
   --device cuda
 ```
 
-A `music_features_v2.csv` (aligned 64-column schema) appears next to the repo,
+A `music_features_v2.csv` (aligned 80-column schema) appears next to the repo,
 with `artist_name`, `album`, `release_year`, `source_playlist`, `spotify_uri`.
 
 ---
 
 ## 3. H200 GPU cluster (notebook-only, no sudo)
 
-The cluster can't run Redis or install system services, so we drive the **same
-`batch/` code from a Jupyter notebook** — no daemon needed.
+> **The full verified recipe, hardware snapshot, venv trap, and benchmarks live
+> in `docs/h200-cluster.md` — read that first.** Summary of what matters here:
 
-**Install into the notebook environment** (uv/venv kernel), with the cu128
-wheel for the H200:
+The cluster can't run Redis or install system services, so we drive the **same
+`batch/` code from a shell in the notebook** — no daemon needed. The GPU is a
+**16 GB MIG slice** (not the full 141 GB), and TF/Essentia must stay on **CPU**
+(TF 2.10 predates Hopper sm_90; GPU inference is ~12× slower).
+
+**Build a fresh Python 3.11 venv** (conda base is 3.13 and unwritable; torch
+2.5.1 / TF 2.10 need ≤3.12). Use `uv pip install` against the activated venv —
+**never `uv run`/`uv sync` inside it** (that deletes the venv):
 
 ```bash
-# In the notebook's terminal cell or a shell:
-pip install torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cu128
-pip install -r requirements.txt
-pip install demucs rich
+uv venv --python 3.11 .venvh200
+source .venvh200/bin/activate
+hash -r && which python   # MUST be .venvh200/bin/python — stop if /opt/conda
+
+# torch 2.5.1 on the cu124 wheel (the cu128 index has NO 2.5.1; driver is
+# forward-compatible). AGENTS.md lock: >=2.6 breaks Demucs helper libs.
+uv pip install torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cu124
+uv pip install -r requirements.txt
+uv pip install demucs rich
 ```
 
-> **torch must stay 2.5.1** (AGENTS.md): ≥2.6 breaks Demucs helper libs
-> (`torch._utils_internal.get_file_path`). The cu128 wheel is the *cluster's*
-> switch; the 1660 Ti uses cu124/cu118.
+**Run** (the production invocation — `--download-workers 1` is the single
+biggest lever; concurrent downloads are per-IP throttled):
 
-**Command sequence in the notebook:**
-
-```python
-import sys; sys.path.insert(0, ".")
-from batch.run import run_batch
-
-summary = run_batch(
-    ["spotify:playlist:4E0uHZYTeyablDcenbJ4De"],
-    limit=20,            # None → full deduped playlist
-    device="cuda",       # cluster GPU
-)
+```bash
+python -m batch.run --playlists "<spotify:playlist:URI>" --limit N --device cuda \
+  --download-workers 1 --extract-workers 2
 ```
 
-A ready-made `run_musichead.ipynb` does exactly this — set `LIMIT` / `DEMUCS_DEVICE`
-and run.
-
-**For cluster concurrency**: the preprocessing / download / extract stages submit
-decode+separation as threads. Turning `DEMUCS_DEVICE="cuda"` with the H200's
-141 GB VRAM lets many tracked `demucs` processes share one GPU. Keep
-`--limit` small to debug before scaling the queue.
+A ready-made `run_musichead.ipynb` wraps `batch.run.run_batch` — set `LIMIT` /
+`DEMUCS_DEVICE` and run. Keep `--limit` small to debug before scaling.
 
 ---
 
@@ -129,8 +126,9 @@ decode+separation as threads. Turning `DEMUCS_DEVICE="cuda"` with the H200's
 - **No valid CUDA driver** — `torch.cuda.is_available()` is `False`: install the
   cu118 wheel (works on Turing/sm_75, incl. the 1660 Ti) or the cu124 wheel for
   newer drivers. Do NOT try cu111 — no wheel exists for torch≥2.0.
-- **Multi-line playlist args on PowerShell** — put all URIs in one quoted string:
-  `--playlists "spotify:playlist:A spotify:playlist:B"`.
+- **Multi-line playlist args on PowerShell** — `--playlists` is `nargs="+"`:
+  space-separate the URIs (quote each, or quote the whole string):
+  `--playlists "spotify:playlist:A" "spotify:playlist:B"`.
 
 ---
 

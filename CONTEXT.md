@@ -15,12 +15,12 @@ A flattened row of numerical data representing a single track. 2D arrays (like b
 
 ## Pipeline Components
 
-**Producer**:
-The script (`processing_queue.py`) that queries public Spotify playlists, extracts track names, and queues them into Redis.
+**Ingest**:
+The Redis-free producer (`batch/ingest.py`) that queries Spotify playlists and emits deduped `Target` records (canonical `spotify_uri` + search query). Replaces the legacy Redis producer (`eda/processing_queue.py`, reference only).
 *Avoid*: API scraper, frontend.
 
-**Worker Node**:
-The headless consumer (`worker.py`) that continuously polls Redis, downloads audio via `yt-dlp`, separates audio, extracts features, and forcefully cleans up disk space to maintain a near-zero footprint.
+**Run / Worker**:
+The Redis-free pipeline (`batch/run.py`) that downloads audio via `yt-dlp`, separates stems with Demucs, extracts features, appends an aligned row to the CSV, and forcefully cleans up disk space to maintain a near-zero footprint. The legacy Redis worker (`worker.py`) is reference only.
 *Avoid*: Downloader, background task.
 
 **Demucs (Stem Separation)**:

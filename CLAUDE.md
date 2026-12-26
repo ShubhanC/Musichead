@@ -6,36 +6,35 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Commands
 
-uv is the package manager and `pyproject.toml` plus `uv.lock` are the source of truth. Run scripts directly with `uv run python <script>`. The lint/test commands from AGENTS.md do not have project dependencies yet (and neither do tests, a lint config, or `.github/` CI) — don't invent them.
+uv is the package manager; `pyproject.toml` + `uv.lock` are the source of truth. The `dev` dependency group adds pytest/pyflakes (`uv sync --group dev`). Globally-active `VIRTUAL_ENV` shadows the project venv — `uv run` warns and ignores it; use `uv run --no-sync` for the project `.venv`.
 
-- **Env setup**: `uv sync` (environment lives in `.venv/`, gitignored)
-- **Start broker** (required before producer/worker): `redis-server`
-- **Producer** (Spotify → Redis queue): `uv run python eda/processing_queue.py` — needs Spotify creds in `.env` (`SPOTIPY_CLIENT_ID` / `SPOTIPY_CLIENT_SECRET` / `SPOTIPY_REDIRECT_URI`); it calls `load_dotenv()`
-- **Worker** (Redis → download → stems → features → CSV): `uv run python worker.py`
-- **Offline single-song pipeline** (download + separate + extract + append to CSV in one shot): `uv run python eda/extraction_script.py`
-- **Debug queue state**: `redis-cli llen song_queue`, `redis-cli sadd`-driven dedup is `seen_songs`
+- **Batch run (PRIMARY, Redis-free)**: `PYTORCH_ENABLE_MPS_FALLBACK=1 uv run --no-sync python -m batch.run --playlists <uri...> --device mps` — Spotify playlist → `yt-dlp` → Demucs (`htdemucs`) → Librosa/Essentia features → append to `music_features_v2.csv` (80-col schema) + JSONL manifests; audio/stems deleted after extraction. `--playlists` is `nargs="+"`: space-separate URIs, never comma-join.
+- **H200 cluster**: `--device cuda --download-workers 1 --extract-workers 2` (per-IP download throttle fix; full recipe + benchmarks in `docs/h200-cluster.md`).
+- **Model tools**: `uv run --no-sync python -m model <query|explain|graph|plot|view|train|load-db>`.
+- **Tests / lint**: `uv run --no-sync python -m pytest` (60 tests, ~1s) and `uv run --no-sync python -m pyflakes tests/`.
+- **Legacy Redis producer/worker** (reference only, ADR-0001): `redis-server`, then `uv run python eda/processing_queue.py` / `uv run python worker.py`.
 
-All scripts must run **from the repo root** — `worker.py` and `eda/extraction_script.py` read `models/*.pb` and write `music_features_dataset.csv` via CWD-relative paths.
+All scripts must run **from the repo root** — extraction reads `models/*.pb` and writes CSVs via CWD-relative paths.
 
 ## Architecture
 
-**Producer–consumer pipeline** (`CONTEXT.md` has the domain glossary; AGENTS.md §4 has the hard constraints).
+**Redis-free batch pipeline** (`CONTEXT.md` has the domain glossary; AGENTS.md §4 has the hard constraints; ADR-0001 in `docs/adr/` records the Redis drop).
 
-- **Producer** (`eda/processing_queue.py`): fetches a Spotify playlist, builds `"<artist> - <track> official audio"` search queries, dedups via the `seen_songs` Redis SET, `rpush`es to the `song_queue` Redis LIST. Uses `sp.playlist()` (spotipy's `playlist_items()` crashes — Spotify renamed the endpoint to `/items`); the payload access path is `playlist_data['items']['items']`.
-- **Worker** (`worker.py`): blocks on `r.blpop("song_queue")`, then per task: `yt-dlp` download → Demucs stem separation (`htdemucs`) → feature extraction → append one flat row to `music_features_dataset.csv` → **delete all audio** (`os.remove` MP3, `shutil.rmtree` stems) so disk footprint stays near zero.
-- Feature extraction is the heart of the pipeline: Librosa (MFCCs, spectral centroid/flux, ZCR, chroma) + Essentia `MusicExtractor` (BPM, key, scale, danceability) + Essentia TensorFlow models as a **local replacement for Spotify's dead `/audio-features` API** (valence/arousal via `muse-msd-musicnn`; top-5 instruments via `mtg_jamendo_instrument-discogs-effnet`). Output is a flat 1D dict of scalar → one row in the CSV.
+- **Ingest** (`batch/ingest.py`): Spotify playlist → deduped `Target` records (canonical `spotify_uri` + `"<artist> - <track> official audio"` search query), by Spotify URI.
+- **Run** (`batch/run.py`): concurrent `yt-dlp` download → Demucs stem separation → feature extraction → append one aligned row per track to `music_features_v2.csv`, plus `run_manifest.jsonl` / `failures.jsonl` for traceability and resume. Zero-footprint: audio/stems deleted after extraction.
+- Feature extraction is the heart of the pipeline (`batch/extractor.py`): Librosa (MFCCs, spectral centroid/flux, ZCR, chroma) + Essentia `MusicExtractor` (BPM, key, scale, danceability) + Essentia TensorFlow models as a **local replacement for Spotify's dead `/audio-features` API** (valence/arousal via `muse-msd-musicnn`; top-5 instruments via `mtg_jamendo_instrument-discogs-effnet`). Output is a flat 1D dict of scalars → one row in the CSV.
+- **Model layer** (`model/`): tier-weighted 110-dim `TrackVectorizer`, cosine similarity + `explain_pair`, k-NN graph, PCA plots, prototype autoencoder, pgvector adapter.
 
-**Duplicated code — keep both in sync**: `extract_features()` (and its `download_audio`/`separate_stems`) exists in both `worker.py` and `eda/extraction_script.py` (near-identical copies). Editing the extraction logic means mirroring the change in both files.
-
-The project now declares `redis`, `demucs`, and the Intel-compatible Torch packages in `pyproject.toml`, so a fresh `uv sync` reproduces the working environment.
+**Duplicated code — keep both in sync**: `extract_features()` (and its `download_audio`/`separate_stems`) exists in both `worker.py` and `eda/extraction_script.py` (near-identical legacy copies); `batch/extractor.py` is production.
 
 ## Critical constraints
 
-- **PyTorch lock**: Intel macOS uses **2.2.2** because newer PyPI releases do not publish Intel-mac wheels; ≥2.6 breaks Demucs helper libs (`torch._utils_internal.get_file_path` missing). AGENTS.md mandates invoking Demucs as `sys.executable -m demucs` to stay in the uv environment — note `worker.py:51` currently uses the bare `demucs` command (a regression against that rule).
-- **Essentia parsing**: never use Python `in` / `.keys()` on Essentia descriptor dicts (missing tags crash the C++ binding). Use `es_features.descriptorNames()` — `worker.py:184` shows the pattern.
+- **PyTorch lock** (AGENTS.md §4): Apple Silicon uses `torch 2.16.0` / `torchaudio 2.11.1` (fixes the MPS `conv1d > 65536` crash; Demucs 4.1.0 no longer needs `dora-search`); Intel macOS stays on **2.2.2** (newest PyPI Intel-mac wheel); Linux/Windows CUDA stays on **2.5.1** (≥2.6 breaks Demucs helper libs via `torch._utils_internal.get_file_path`). Invoke Demucs as `sys.executable -m demucs` (Ghost Path Trap) — `batch/downloader.py` does this correctly.
+- **Essentia parsing**: never use Python `in` / `.keys()` on Essentia descriptor dicts (missing tags crash the C++ binding). Use `es_features.descriptorNames()` — `batch/extractor.py` shows the pattern.
 - **pgvector build**: if it must be compiled, route to Homebrew explicitly: `make PG_CONFIG=$(brew --prefix postgresql@18)/bin/pg_config`, or project environment paths shadow the system compiler.
-- **Zero-footprint**: extraction must always be followed by MP3 + stems deletion (worker loop does this; the offline script in `eda/extraction_script.py` does not clean up).
+- **Zero-footprint**: extraction must always be followed by MP3 + stems deletion (`batch/run.py` does this; the legacy `eda/extraction_script.py` does not clean up).
 - **Essentia model index mapping**: the valence/arousal output index order is inferred from the `.json` sidecar (`models/muse-msd-musicnn-2.json`) — don't assume `[0]=valence`.
+- **H200 cluster**: never run TF/Essentia on the GPU there (TF 2.10 predates Hopper sm_90; ~12× slower than CPU) and never run `uv run` inside the cluster venv (it deletes it). Full rules in `docs/h200-cluster.md`.
 
 ## Where else things live
 

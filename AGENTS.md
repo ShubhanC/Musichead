@@ -6,39 +6,42 @@ This file provides strict guidance for Claude Code (claude.ai/code) or any agent
 
 ## 1. Common Development Commands
 
-*   **Install Dependencies**: `uv sync` (uv manages the project environment and lockfile).
-*   **Start Redis Queue**: `redis-server` (Required for the *legacy* Redis producer/worker; the new `batch/` pipeline is Redis-free).
-*   **Run Producer (legacy Redis)**: `uv run python processing_queue.py` (Ingests Spotify playlists to Redis).
-*   **Run Worker (legacy Redis)**: `uv run python worker.py` (Consumes Redis queue, downloads audio, separates stems, extracts features).
-*   **Run Batch Program (Redis-free, recommended)**:
-    `uv run python -m batch.run --playlists "<spotify:playlist:URI>" --limit 5 --device cuda`
-    → downloads via YouTube Music, Demucs `-d cuda` separation, aligned CSV +
-    per-task manifest. See `docs/setup-engine-machines.md` for the 1660 Ti and
-    GPU-cluster install/run (CUDA wheels, `.env` transfer).
+*   **Install Dependencies**: `uv sync` (uv manages the project environment and lockfile). Add `--group dev` for pytest/pyflakes.
+*   **Run Batch Program (Redis-free, PRIMARY)**:
+    `uv run python -m batch.run --playlists "<spotify:playlist:URI>" --limit 5 --device mps`
+    → Spotify playlist → `yt-dlp` download → Demucs (`htdemucs`) stem separation →
+    Librosa/Essentia feature extraction → aligned row appended to `music_features_v2.csv`
+    (80-column schema) + JSONL manifests; audio/stems deleted after extraction.
+    On the H200 cluster use `--device cuda --download-workers 1 --extract-workers 2`
+    (per-IP download throttle fix; see `docs/h200-cluster.md`).
+*   **Legacy Redis producer/worker** (reference only, superseded by `batch/` per ADR-0001):
+    `redis-server`, then `uv run python eda/processing_queue.py` / `uv run python worker.py`.
 *   **Feature extraction**: lives in `batch/extractor.py` (production) and
     `eda/extraction_script.py` (legacy EDA copy) — **keep them in sync**.
-*   **Linting**: `uv run python -m pyflakes batch/` (when pyflakes is installed).
-*   **Testing**: `uv run python -m pytest` (when pytest is installed).
+*   **Downstream model tools**: `uv run python -m model <query|explain|graph|plot|view|train|load-db>`.
+*   **Linting**: `uv run --no-sync python -m pyflakes batch/ model/ tests/` (pyflakes is in the `dev` group).
+*   **Testing**: `uv run --no-sync python -m pytest` (60 tests, ~1s; `slow` marker opts into real-model tests).
 
 ## 2. Git & CI/CD Workflow
 
 *   **Branching Strategy**: Never commit directly to `main`. Always create a new branch for features or bug fixes (e.g., `feature/add-cosine-similarity`, `bugfix/fix-essentia-crash`).
 *   **Pull Requests (PRs)**: All changes must be merged into `main` via PRs. 
-*   **Testing Requirement**: Every new feature (especially audio extraction algorithms and database integrations) must have accompanying `pytest` coverage.
-*   **CI/CD Pipeline**: GitHub Actions (or equivalent) will run linting and testing on every PR. The agent must ensure all tests pass locally (`uv run python -m pytest`) before pushing.
+*   **Testing Requirement**: Every new feature (especially audio extraction algorithms and database integrations) must have accompanying `pytest` coverage (`tests/`; run `uv run --no-sync python -m pytest`).
+*   **CI/CD Pipeline**: GitHub Actions (`.github/workflows/ci.yml`) runs `uv sync --group dev` → pyflakes → pytest on every push/PR to `main`. Ensure tests pass locally before pushing.
 
 ## 3. High-Level Code Architecture
 
 ### Tech Stack
-*   **Package Manager**: uv (`pyproject.toml` and `uv.lock` are the source of truth).
-*   **Message Broker**: Redis (Asynchronous task queue for song processing).
-*   **Database**: PostgreSQL 18 with `pgvector` (Stores extracted song features for latent space distance calculations).
-*   **Core Audio Libs**: `torch==2.5.1`, `torchaudio==2.5.1`, `demucs`, `librosa`, `essentia`, `yt-dlp`.
+*   **Package Manager**: uv (`pyproject.toml` and `uv.lock` are the source of truth; `dev` group adds pytest/pyflakes).
+*   **Message Broker**: Redis — **legacy only**. The primary pipeline is Redis-free (`batch/run.py`, ADR-0001).
+*   **Database**: PostgreSQL 18 with `pgvector` (Stores extracted song features for latent space distance calculations; schema in `db/schema.sql`, adapter in `model/pgvector_store.py`).
+*   **Core Audio Libs**: `torch` (platform-pinned, see §4), `torchaudio`, `demucs`, `librosa`, `essentia`, `yt-dlp`.
 
-### Component Architecture
-*   **Component A (Producer)**: Bypasses dead Spotify audio-analysis APIs. Fetches track metadata/URIs via Spotipy and pushes tasks to Redis.
-*   **Component B (Worker Node)**: Listens to Redis (`r.blpop()`), triggers `yt-dlp` to download MP3s, runs Demucs stem separation, and executes Essentia/Librosa DSP extraction.
-*   **Component C (Database/Vector Space)**: Flattens 2D matrices (like Chromagrams) into statistical moments (Mean/Variance) to form a 1D flat feature vector, pushing to PostgreSQL.
+### Component Architecture (current, Redis-free)
+*   **Ingest** (`batch/ingest.py`): Spotify playlist → deduped `Target` records (canonical `spotify_uri` + `"<artist> - <track> official audio"` search query). Bypasses Spotify's dead `/audio-features` API.
+*   **Run** (`batch/run.py`): concurrent download (`yt-dlp`) → Demucs stem separation → feature extraction (`batch/extractor.py`) → append to `music_features_v2.csv` + `run_manifest.jsonl` / `failures.jsonl`. Zero-footprint: audio/stems deleted after extraction.
+*   **Model layer** (`model/`): tier-weighted 110-dim `TrackVectorizer` (timbre / harmony-rhythm / mood-semantic / production), cosine similarity + `explain_pair`, k-NN graph, PCA plots, prototype autoencoder (110→16), pgvector adapter, CLI (`query`/`explain`/`graph`/`plot`/`view`/`train`/`load-db`).
+*   **Legacy** (`worker.py`, `eda/processing_queue.py`): Redis producer/worker — kept for reference only.
 
 ## 4. Key Constraints & Data Routing Rules (CRITICAL)
 

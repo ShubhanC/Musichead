@@ -6,32 +6,32 @@
 **Target Output:** A latent space representation (stored in PostgreSQL via `pgvector`) where distances (e.g., Cosine Similarity) between song vectors determine how "similar" they sound.
 
 ## 2. Infrastructure & Environment
-* **Local Prototyping:** Intel-based MacBook Pro (CPU only) using the uv project environment.
-* **Processing:** NVIDIA H200 cluster (141GB VRAM per GPU).
-* **Database:** PostgreSQL 18 with `pgvector` extension.
-* **Message Broker:** Redis (for queuing song processing tasks).
-* **Core Libraries:** `torch==2.5.1`, `torchaudio==2.5.1`, `demucs`, `librosa`, `essentia`, `spotipy`, `yt-dlp`, `pandas`.
+* **Local Prototyping:** Apple Silicon MacBook (MPS) — the **faster machine** end-to-end for the current download-bound pipeline (~64s/track). Intel macOS also supported (CPU, torch 2.2.2).
+* **Processing:** NVIDIA H200 cluster — a **16 GB MIG slice** (not the full 141 GB), notebook-only, no sudo. Fine for larger batches but slower end-to-end than the Mac. Full hardware/env reference: `docs/h200-cluster.md`.
+* **Database:** PostgreSQL 18 with `pgvector` extension (schema `db/schema.sql`, adapter `model/pgvector_store.py`; live instance not yet stood up).
+* **Message Broker:** **None** — the Redis broker was dropped (ADR-0001); the primary pipeline is Redis-free.
+* **Core Libraries:** `torch` (platform-pinned: 2.16.0 arm64 / 2.2.2 Intel / 2.5.1 CUDA), `torchaudio`, `demucs`, `librosa`, `essentia`, `spotipy`, `yt-dlp`, `pandas`.
 
 ---
 
 ## 3. Pipeline Architecture
-The pipeline is split into a highly scalable asynchronous **Producer-Consumer** architecture:
+The pipeline is **Redis-free** (`batch/`, ADR-0001). The legacy Redis producer/worker (`eda/processing_queue.py`, `worker.py`) is kept for reference only.
 
-### Component A: The Producer (Spotify to Redis)
-* **Purpose:** Fetches track IDs and metadata from public Spotify playlists and queues them into Redis.
+### Component A: Ingest (Spotify → targets)
+* **Purpose:** Fetches track IDs and metadata from Spotify playlists and emits deduped `Target` records (`batch/ingest.py`).
 * **Crucial Workarounds:** * Spotify locked down their developer ecosystem. The `/v1/audio-features` and `/v1/audio-analysis` endpoints are **dead/deprecated** (returns 403 Forbidden). We rely purely on local audio analysis now.
-    * `spotipy` has a bug where `sp.playlist_items()` crashes because Spotify renamed the endpoint from `/tracks` to `/items`. We bypassed this by using `sp._get(f"playlists/{playlist_id}/items")`.
+    * Uses `/playlists/{id}/items` (not the deprecated `/tracks`) with nested `album.release_date`, per the OpenAPI spec.
     * *Note:* You must own or clone a playlist to scrape it due to Spotify's recent restrictive policy updates.
 
-### Component B: The Consumer / Worker Node (`worker.py`)
-* **Purpose:** Listens to Redis (`r.blpop()`), processes the track, and deletes the audio to save storage space.
+### Component B: Run (download → stems → features → CSV)
+* **Purpose:** Processes each track concurrently and deletes the audio to save storage space (`batch/run.py`).
 * **Workflow:**
-    1.  Downloads audio as MP3 via `yt-dlp` (using `ytsearch1:`).
+    1.  Downloads audio via `yt-dlp` (tiered `ytsearch` fallback chain; on the H200 use `--download-workers 1` to avoid per-IP throttling).
     2.  Runs Meta's **Demucs** (`htdemucs` model) to split the track into 4 stems (`vocals.wav`, `drums.wav`, `bass.wav`, `other.wav`) for isolated instrumentation analysis.
-    3.  Runs **Librosa** and **Essentia** to extract math/audio vectors (BPM, LUFS, Beat-Synchronous Chromagrams, MFCCs, Spectral Centroids, etc.).
+    3.  Runs **Librosa** and **Essentia** to extract audio vectors (BPM, LUFS, chroma moments, MFCCs, spectral centroid, etc.).
     4.  Extracts semantic emotion (Valence/Arousal) using Essentia's pre-trained TensorFlow/Gaia wrappers.
-    5.  Appends the 1D flat feature vector to a CSV (or pushes to `pgvector`).
-    6.  **Cleanup:** `os.remove()` the MP3 and `shutil.rmtree()` the Demucs stems immediately to keep disk footprint near zero.
+    5.  Appends one aligned row to `music_features_v2.csv` (80-column schema) + JSONL manifests.
+    6.  **Cleanup:** `os.remove()` the audio and `shutil.rmtree()` the Demucs stems immediately to keep disk footprint near zero.
 
 ---
 
@@ -41,8 +41,8 @@ The uv migration resolves dependencies from PyPI into the project environment; t
 
 ### A. PyTorch & Demucs Version Lock
 * **Issue:** PyTorch `2.6.0` breaks Demucs due to a missing `get_file_path` function in `torch._utils_internal`. Furthermore, helper libraries (`julius`, `openunmix`, `dora-search`) may attempt to downgrade PyTorch below 2.4.
-* **Fix:** Intel macOS uses PyTorch **2.2.2**, the newest PyPI release with an Intel-mac wheel. Newer platforms may use their compatible current release.
-* **Execution Fix:** To avoid path shadowing when running Demucs via `subprocess`, the worker script uses `sys.executable -m demucs` instead of the bare `demucs` command.
+* **Fix:** Platform-pinned in `pyproject.toml` — Apple Silicon `2.16.0`/`torchaudio 2.11.1` (fixes the MPS `conv1d > 65536` crash; Demucs 4.1.0 no longer needs `dora-search`), Intel macOS `2.2.2` (newest PyPI Intel-mac wheel), Linux/Windows CUDA `2.5.1`.
+* **Execution Fix:** To avoid path shadowing when running Demucs via `subprocess`, `batch/downloader.py` uses `sys.executable -m demucs` instead of the bare `demucs` command.
 
 ### B. Essentia C++ Crashes
 * **Issue:** Essentia's C++ binding crashes (TypeError) when trying to parse missing text metadata (like ReplayGain) using standard Python `in` operators or `.keys()`. 
@@ -54,10 +54,11 @@ The uv migration resolves dependencies from PyPI into the project environment; t
 
 ---
 
-## 5. Upcoming Tasks & Next Steps for the Agent
+## 5. Status & Next Steps
 
-1.  **H200 Cluster Migration:** Move the `worker.py` script to the NVIDIA H200 cluster. Modify the single `while True` loop to use `concurrent.futures` or `joblib` for multiprocessing, allowing the GPU to process 15-20 Demucs separations concurrently using its 141GB VRAM.
-2.  **Latent Space Flattening:** Ensure the Beat-Synchronous Chromagrams (which are 2D arrays dependent on track length) are mathematically flattened into statistical moments (Mean and Variance) so every track has a uniform 1D feature vector size for the Pandas DataFrame.
-3.  **Essentia TF Models:** Ensure the `.pb` and `.json` files for the `muse-msd-musicnn` (Valence/Arousal) and `mtg_jamendo_instrument-discogs-effnet` classifiers are downloaded locally and loaded into the `es.TensorflowPredict()` wrappers.
-4.  **Database Integration:** Take the extracted Pandas CSV rows, convert them into vector embeddings, and insert them into the PostgreSQL database using the `pgvector` extension.
-5.  **Distance Calculation:** Implement Cosine Similarity logic using `scikit-learn` or `pgvector`'s native `<=>` operator to query the "most similar" songs to a given track.
+Completed since this handoff was written: Redis-free `batch/` pipeline (tasks 1–3), chromagram flattening into moments, tier-weighted 110-dim vectorization, cosine similarity + explainability + k-NN graph + autoencoder (`model/`), pytest suite + CI, and the 169-track v2 dataset.
+
+Remaining work is tracked in **`docs/FUTURE_BACKLOG.md`** (the live source of truth), headlined by:
+1.  **Live PostgreSQL 18 + `pgvector` round-trip** (task 4): schema + adapter exist (`db/schema.sql`, `model/pgvector_store.py`) but are untested against a running instance.
+2.  **Spotify compliance audit** (AGENTS.md §6) and **doc reconciliation** follow-through.
+3.  Product features: deep explainability, embedding persistence, counterfactual similarity, playlist centroids.

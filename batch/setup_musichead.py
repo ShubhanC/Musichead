@@ -49,11 +49,13 @@ def check():
 
 
 def _demucs_available():
+    """Probe for the heavy Demucs stack without importing it at module load."""
     try:
-        import demucs  # noqa: F401
-        return True
-    except Exception:  # noqa: BLE001
+        import demucs
+    except Exception:
         return False
+    del demucs  # availability probe only; keep the name unbound
+    return True
 
 
 def env_template():
