@@ -52,7 +52,9 @@ def _run_sequential(targets, existing, writer, manifest, failures, device, max_d
         manifest.start(target)
         try:
             track_name, audio_path, video_id = download_audio(
-                target.search_query, max_attempts=max_download_attempts
+                target.search_query, max_attempts=max_download_attempts,
+                track_name=target.name,
+                artist_name=", ".join(target.artists),
             )
             stages["download_s"] = round(time.time() - start, 3)
             t_sep = time.time()
@@ -119,7 +121,10 @@ def _run_pipelined(
             start = time.time()
             manifest.start(target)
             fut = dl_pool.submit(
-                download_audio, target.search_query, max_attempts=max_download_attempts
+                download_audio, target.search_query,
+                max_attempts=max_download_attempts,
+                track_name=target.name,
+                artist_name=", ".join(target.artists),
             )
             dl_futures[fut] = (target, start)
 

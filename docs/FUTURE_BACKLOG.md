@@ -4,7 +4,24 @@ Last reconciled with the codebase: 2026-12-26. The Apple Silicon batch pipeline 
 
 ## Must fix
 
-- [ ] **Re-extract the 2 tracks contaminated by altered-version downloads**: `batch/downloader.py` now filters remix/slowed/sped-up/etc. titles (two-pass clean-then-altered), but two rows in `music_features_v2.csv` were extracted from the wrong audio before the fix and must be re-run: `spotify:track:6RMltEudPPFoJuUoshxRBB` (Christian Kuria — Toroka, grabbed "Toroka (Remix)") and `spotify:track:0ZUjSvip3vFOpsufhX6yFM` (Smk — Climax, grabbed a "slowed down" upload). Delete those two rows (or the CSV) and re-run `batch.run` for their playlists so the official releases are extracted; then retrain (`model train`) and regenerate (`model view`).
+- [x] **Re-extract tracks contaminated by altered-version downloads** (completed 2026-12-26): `batch/downloader.py` now ranks candidates by Spotify canonical track name + artist, penalizing altered versions (remix/slowed/sped-up/8D/cover/live/karaoke/lyric-video) that add a marker the canonical name does not carry — so official releases win while intended-release remixes (e.g. Qumu) are kept. The **16 rows** below were extracted from the wrong audio before the fix; removed from `music_features_v2.csv`, re-run via `batch.run` (all 16 now clean, 0 still altered), dataset back to 169 unique tracks / 80 cols / 0 dupes; `model train` retrained (loss 0.1157→0.0030, 169×16), `model view` + `model load-db` regenerated (169 tracks). Pre-fix backup: `music_features_v2.csv.pre_reextract_backup` (gitignored):
+  - `6lfSsCL894Qw15xbt7cSUy` Vishal Dadlani, Benny Dayal — Jai Jai Shivshankar (grabbed 8D Audio)
+  - `1vSXwYeKnzsVvekSpqVabx` Ajay-Atul, Shreya Ghoshal — Chikni Chameli (grabbed 8D Audio)
+  - `6RMltEudPPFoJuUoshxRBB` Christian Kuria — Toroka (grabbed "Toroka (Remix)")
+  - `4ZpjckIEgzIgkUynuoGVA1` The Amazing Devil — Welly Boots (grabbed Karaoke)
+  - `465JzFiajJO59sUrDFsxdC` YOASOBI — アンコール (grabbed Live Concert)
+  - `64NSWZw8QgCeb5EHdLFksx` tiffi, City Girl — Drive By (grabbed chill version lyric video)
+  - `2ChOMSamIbDfZ4lA9yAiRA` BEAUZ, Dallas Rodin — Outerspace (grabbed Nightcore)
+  - `6tMdpUXfT70TD6Eh3XfB1p` The Living Tombstone — My Ordinary Life (grabbed Live)
+  - `0wBI0iW9HAcLi1d7tMYOsm` 美波 — main actor (grabbed Acoustic Version)
+  - `4rfaoyaZvNa60cj3OKSQV9` Twenty One Pilots — Migraine (grabbed Live Room capture)
+  - `4I9y7rSZ4eerjR3CBrHiGu` R!OT — ILY (grabbed Live Performance Video)
+  - `1JY6B9ILvmRla2IKKRZvnH` Porter Robinson — Sad Machine (grabbed Lyric Video)
+  - `0ZUjSvip3vFOpsufhX6yFM` Smk — Climax (grabbed "slowed down" upload)
+  - `57Zcl7oKKr29qHp38dzzWi` Yves V — Echo (grabbed Official Lyric Video)
+  - `2xoGJODoaiCGLb8WC6GEH3` Creo — Dark Tides (grabbed 8D AUDIO)
+  - `3V3qab2wyi5LjGLjvbV4fD` Saleem Shahzada et al. — Mast Kalandar (grabbed Remix)
+  - **Keep (intended-release remixes, NOT contaminated)**: the 4 Qumu rows (`72rNf7mHVRrVs97Kv8a5BA`, `1PelHvfha97WRQfRLIxw9O`, `3mveBP1QYQzB6V9K3TqIQV`, `4tCF9xoEAls2cVoCdHxjgM`) — their remixes ARE the official Spotify releases.
 - [x] **Re-extract existing 24 tracks to align with the 80-column schema** (completed 2026-12-26): `music_features_v2.csv` now has the 80-column header and **169 unique tracks** (117 recovered from the first re-extraction run + 52 fresh), verified all-80-cols, zero dupes; `model train` retrained (`loss 0.1151 -> 0.0031`, 169×16 embeddings), `model view` regenerated (169 tracks), `model query` verified on the 110-dim vectorizer. Old 63-col file kept as `music_features_v2_63col_backup.csv` (gitignored); `CsvWriter.__init__` now raises on header/schema mismatch.
 - [x] **Fix H200 cluster environment & concurrency assumptions**: (resolved 2026-12-26 — fresh `.venvh200` py3.11 venv rebuilt, `torch 2.5.1+cu124` verified on the H200 MIG slice; benchmarked: TF-GPU 12× slower → keep TF/Essentia on CPU; per-IP download throttle fixed with `--download-workers 1 --extract-workers 2`, doubling throughput. Full recipe + findings in `docs/h200-cluster.md`. Husk `.venv-h200` deleted.)
 - [ ] **Diagnose & document Windows 1660 Ti setup**: Previous attempts failed; exact traceback has not been collected yet.

@@ -9,7 +9,7 @@ from batch.downloader import (
     _cleanup_partial_downloads,
     _is_altered_version,
     _pick_best_candidate,
-    _rank_candidate,
+    _title_match_score,
 )
 from batch.ingest import (
     Target,
@@ -42,9 +42,8 @@ class TestVersionFilter:
             "Song (Fan Made)",
         ],
     )
-    def test_altered_versions_rejected(self, title):
+    def test_altered_versions_detected(self, title):
         assert _is_altered_version(title)
-        assert _rank_candidate(title) < 0
 
     @pytest.mark.parametrize(
         "title",
@@ -61,24 +60,35 @@ class TestVersionFilter:
             "Someone Like You (Official Audio)",
         ],
     )
-    def test_clean_titles_kept(self, title):
+    def test_clean_titles_not_altered(self, title):
         assert not _is_altered_version(title)
-        assert _rank_candidate(title) >= 0
 
     def test_prefers_clean_over_remix_first_hit(self):
+        # Canonical "Toroka" (plain): the clean official title beats the remix.
         entries = [
             {"id": "a", "title": "Toroka (Remix)"},
             {"id": "b", "title": "Christian Kuria - Toroka"},
         ]
-        assert _pick_best_candidate(entries)["id"] == "b"
+        assert _pick_best_candidate(entries, "Toroka", "Christian Kuria")["id"] == "b"
 
-    def test_prefers_clean_over_slowed_first_hit(self):
+    def test_prefers_clean_over_8d_and_slowed(self):
+        # Canonical "Climax" (plain): 8D / slowed add markers -> clean wins.
         entries = [
             {"id": "a", "title": "Climax but it makes you rethink life (slowed down)"},
-            {"id": "b", "title": "SMK - Climax | Progressive House | NCS - Fanmade"},
+            {"id": "b", "title": "SmK - Climax (Audio 8D)"},
             {"id": "c", "title": "SmK - Climax"},
         ]
-        assert _pick_best_candidate(entries)["id"] == "c"
+        assert _pick_best_candidate(entries, "Climax", "Smk")["id"] == "c"
+
+    def test_intended_release_remix_wins_over_unrelated_clean(self):
+        # Qumu case: the canonical name IS the remix, so the remix candidate is
+        # not penalized and beats an unrelated clean upload.
+        canonical = "F-Zero - Big Blue [Remix]"
+        entries = [
+            {"id": "a", "title": "F-Zero X - Big Blue Theme"},  # clean, unrelated
+            {"id": "b", "title": "F-Zero - Big Blue [Remix]"},  # intended release
+        ]
+        assert _pick_best_candidate(entries, canonical, "Qumu")["id"] == "b"
 
     def test_falls_back_to_first_hit_when_all_altered(self):
         # No clean candidate: still return the top-ranked (never download nothing).
@@ -87,6 +97,11 @@ class TestVersionFilter:
 
     def test_empty_entries(self):
         assert _pick_best_candidate([]) is None
+
+    def test_title_match_score(self):
+        assert _title_match_score("Christian Kuria - Toroka", "Toroka") > 0.5
+        assert _title_match_score("Unrelated Song", "Toroka") == 0.0
+        assert _title_match_score("anything", "") == 0.0
 
 
 class TestValidateRedirectUri:
