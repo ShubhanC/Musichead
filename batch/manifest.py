@@ -77,6 +77,26 @@ class Manifest:
         )
 
 
+def load_failed_uris(failures_path):
+    """Return the set of Spotify URIs recorded in ``failures.jsonl``."""
+    failures_path = Path(failures_path)
+    uris = set()
+    if not failures_path.exists():
+        return uris
+    with open(failures_path, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                rec = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if rec.get("uri"):
+                uris.add(rec["uri"])
+    return uris
+
+
 class FailureLog:
     """Append-only failure file for rows that failed to extract."""
 

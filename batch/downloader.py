@@ -1,12 +1,17 @@
 """yt-dlp download + Demucs stem separation (ported from ``eda/extraction_script.py``).
 
 Changes vs. the legacy ``worker.py``:
-- searches **YouTube Music** via the ``ytmsearch1:`` prefix (not plain ``ytsearch1:``)
+- searches YouTube via a fallback chain (``official audio`` → ``lyrics`` → plain
+  query) using ``ytsearchN:`` (``ytmsearch1:`` is unsupported in yt-dlp 2026.8.19),
+  skipping duplicate video IDs when retrying 403/age-gated/unavailable results
+- stores temporary MP3s by ``%(id)s.mp3`` to avoid filename-sanitization issues
 - runs Demucs via ``sys.executable -m demucs`` defaulting to CUDA, then CPU (skipping MPS)
 - returns the YouTube ``video_id`` so the run manifest can record the resolved source
 """
 
+import logging
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -14,37 +19,127 @@ from pathlib import Path
 
 import yt_dlp
 
+logger = logging.getLogger(__name__)
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_AUDIO_DIR = REPO_ROOT / "audio_data"
 DEFAULT_STEMS_DIR = REPO_ROOT / "separated"
 
+_QUERY_SUFFIX_RE = re.compile(r"\s+(official audio|official video|lyrics?|audio)$", re.IGNORECASE)
 
-def download_audio(search_query, output_dir=DEFAULT_AUDIO_DIR):
-    """Search YouTube Music for ``search_query`` and download best audio as MP3.
 
-    Returns ``(title, audio_path, video_id)``. ``video_id`` is the resolved
-    YouTube upload id (used for dedup/debugging); may be ``None`` if yt-dlp lacks it.
+def _build_search_queries(search_query):
+    """Build ordered fallback YouTube search specs for ``search_query``."""
+    cleaned = search_query.strip()
+    base = _QUERY_SUFFIX_RE.sub("", cleaned).strip() or cleaned
+    return [
+        (f"ytsearch3:{base} official audio", "official_audio"),
+        (f"ytsearch3:{base} lyrics", "lyrics"),
+        (f"ytsearch2:{base}", "plain"),
+    ]
+
+
+def _cleanup_partial_downloads(output_dir, video_id):
+    """Remove any leftover partial/intermediate files for a failed ``video_id``."""
+    if not video_id:
+        return
+    for path in Path(output_dir).glob(f"{video_id}.*"):
+        try:
+            path.unlink()
+        except OSError:
+            pass
+
+
+def download_audio(search_query, output_dir=DEFAULT_AUDIO_DIR, max_attempts=6):
+    """Search YouTube with a fallback chain and download best audio as MP3.
+
+    Tries up to ``max_attempts`` unique YouTube candidates across:
+    1. ``<base> official audio`` (top 3 results)
+    2. ``<base> lyrics`` (top 3 results)
+    3. ``<base>`` (top 2 results)
+
+    Skips duplicate video IDs across tiers and retries on download errors such
+    as HTTP 403 Forbidden, age-gating, or unavailable videos. Returns
+    ``(title, audio_path, video_id)``.
     """
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    ydl_opts = {
+    search_opts = {
+        "quiet": True,
+        "no_warnings": True,
+        "extract_flat": True,
+        "noplaylist": True,
+    }
+    download_opts = {
         "format": "bestaudio/best",
         "postprocessors": [
             {"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": "192"}
         ],
-        "outtmpl": str(output_dir / "%(title)s.%(ext)s"),
+        "outtmpl": str(output_dir / "%(id)s.%(ext)s"),
         "noplaylist": True,
         "quiet": True,
         "no_warnings": True,
     }
-    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-        info = ydl.extract_info(f"ytmsearch1:{search_query}", download=True)
-        entry = info["entries"][0]
-        title = entry["title"]
-        video_id = entry.get("id")
-        audio_path = output_dir / f"{title}.mp3"
-        return title, Path(audio_path), video_id
+
+    tried_ids = set()
+    attempts = 0
+    errors = []
+
+    for query_spec, tier in _build_search_queries(search_query):
+        if attempts >= max_attempts:
+            break
+        try:
+            with yt_dlp.YoutubeDL(search_opts) as ydl:
+                info = ydl.extract_info(query_spec, download=False)
+            entries = [e for e in (info.get("entries") or []) if e and e.get("id")]
+        except Exception as exc:  # noqa: BLE001 — fall through to next tier
+            logger.warning("YouTube search failed for %r (%s): %s", query_spec, tier, exc)
+            errors.append(f"[{tier}:search] {exc}")
+            continue
+
+        for entry in entries:
+            if attempts >= max_attempts:
+                break
+            video_id = entry["id"]
+            if video_id in tried_ids:
+                continue
+            tried_ids.add(video_id)
+            attempts += 1
+
+            url = entry.get("url") or f"https://www.youtube.com/watch?v={video_id}"
+            title = entry.get("title") or video_id
+            try:
+                with yt_dlp.YoutubeDL(download_opts) as ydl:
+                    dl_info = ydl.extract_info(url, download=True)
+                resolved_title = (dl_info or {}).get("title") or title
+                resolved_id = (dl_info or {}).get("id") or video_id
+                audio_path = output_dir / f"{resolved_id}.mp3"
+                if not audio_path.exists():
+                    audio_path = Path(ydl.prepare_filename(dl_info)).with_suffix(".mp3")
+                if attempts > 1 or tier != "official_audio":
+                    logger.info(
+                        "Downloaded %r via fallback tier=%s attempt=%d video_id=%s",
+                        search_query,
+                        tier,
+                        attempts,
+                        resolved_id,
+                    )
+                return resolved_title, audio_path, resolved_id
+            except Exception as exc:  # noqa: BLE001 — retry next candidate
+                _cleanup_partial_downloads(output_dir, video_id)
+                logger.warning(
+                    "Download failed for %r (tier=%s attempt=%d video_id=%s): %s",
+                    search_query,
+                    tier,
+                    attempts,
+                    video_id,
+                    exc,
+                )
+                errors.append(f"[{tier}:{video_id}] {exc}")
+
+    detail = "; ".join(errors) if errors else "no matching YouTube candidates found"
+    raise RuntimeError(f"All {attempts} YouTube download attempts failed for {search_query!r}: {detail}")
 
 
 def _default_demucs_device():

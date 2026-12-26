@@ -52,6 +52,11 @@ def extract_features(track_name, original_audio_path, demucs_stems_path=None):
     deep-learning descriptors (Essentia TensorFlow models) and production /
     stem-presence features. Returns a flat dict of scalar values.
     """
+    # Essentia C++ bindings reject pathlib.Path with TypeError: UNDEFINED to STRING.
+    original_audio_path = os.fspath(original_audio_path)
+    if demucs_stems_path is not None:
+        demucs_stems_path = os.fspath(demucs_stems_path)
+
     features = {"track_name": track_name}
 
     # Mono for spectral analysis; stereo for spatial analysis.
