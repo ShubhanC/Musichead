@@ -4,25 +4,8 @@ Last reconciled with the codebase: 2026-12-26. The Apple Silicon batch pipeline 
 
 ## Must fix
 
-- [ ] **Re-extract existing 24 tracks to align with the 80-column schema**: `batch/extractor.py`, `batch/csv_writer.py`, `model/vectorizer.py` (`110` dims), and `db/schema.sql` (`vector(110)`) now emit 17 new columns (`chroma_{note}_var`, `onset_density`, `ioi_std`, `dynamic_range_lra`, `dynamic_complexity`, `crest_factor_db`), but the local `music_features_v2.csv` (24 rows) still has the previous 63-column header.
-  - **Action**: Move or back up the 63-column file (or write to a fresh path) before running `python -m batch.run`, because `CsvWriter` appends with the existing header when a file already exists. Re-extract the 24 tracks (~5 min on MPS) and re-run `python -m model view -k 3` and `python -m model train`.
-  - **Guardrail to add**: Make `CsvWriter.__init__` fail fast (or raise a clear migration error) when an existing CSV's header does not match `HEADER`.
-- [ ] **Fix H200 cluster environment & concurrency assumptions**: Live inspection on `jupyter-schari3` (2026-12-26) plus `docs/failures_icrn.jsonl` (2026-08-10) identified why the H200 run failed and what changed on the cluster.
-  - **Historical failure breakdown (`docs/failures_icrn.jsonl`)**:
-    - `Unsupported url scheme: "ytmsearch1" / "ytmusicsearch1" / "ytmusicsearch"` — already resolved in `batch/downloader.py` (switched to `ytsearch`).
-    - `RuntimeError: The NVIDIA driver on your system is too old (found version 12080)` — in August, `.venv` contained a PyTorch CUDA wheel newer than the node's CUDA 12.8 driver (`12080`). Current cluster driver is **`620.70.06` / CUDA `13.5`**.
-    - Single `HTTP Error 403: Forbidden` on `Drake - Knife Talk` — already mitigated by the fallback chain in `batch/downloader.py`.
-  - **Current H200 environment facts (2026-12-26)**:
-    - GPU is a **16 GB MIG slice** (`NVIDIA H200 NVL`, `16384MiB`, `16 SMs`), **not** a full 141 GB GPU. Scale concurrency to ~**2–4 concurrent Demucs workers** (not 15–20) after benchmarking VRAM usage.
-    - System Python is **`3.13.16`** with **`torch 2.11.0+cu128`**, **`torchaudio 2.11.0+cu128`**, **`torchvision 0.26.0+cu128`**, `numpy 2.5.4`, `pandas 2.3.3`, `scikit-learn 1.9.1`, and **`ffmpeg 8.0.1`** already installed. `uv pip list` was empty (`.venv` missing or inactive).
-    - **Stale Aug 10 snapshot**: `~/musichead` on the cluster is an old non-git copy (0-byte `music_features_v2.csv`, empty 266-byte `uv.lock`, `requirements.txt` missing `librosa`, no `models/`, `model/`, or `db/` directories, leftover `audio_data/` and `separated/`). Replace it with a fresh `git clone` of `main` and copy `.env` + `.cache-<user>` (for headless Spotify auth).
-    - `pyproject.toml` and `docs/setup-engine-machines.md` still specify `pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cu128` — **that wheel does not exist** (oldest `cu128` wheel on PyTorch's index is `torch-2.7.0+cu128`).
-    - `essentia-tensorflow 2.1b6.dev1389` publishes Linux x86_64 wheels for `cp310`, `cp311`, `cp312`, and **`cp313`** (compatibility with `numpy 2.5.4` still needs to be tested on the cluster).
-  - **Verification steps on the H200**:
-    1. Create a venv inheriting system site-packages (to reuse working `torch 2.11.0+cu128`) or a clean Python 3.11 venv via `uv venv --python 3.11`.
-    2. Test `pip install essentia-tensorflow==2.1b6.dev1389 demucs librosa yt-dlp spotipy python-dotenv rich` and verify `import torch, demucs, essentia.standard, librosa` and `torch.cuda.is_available() == True`.
-    3. Verify outbound access (PyPI, Spotify API, YouTube via `yt-dlp`) and run a 1-track smoke test: `python -m batch.run --playlists spotify:playlist:4E0uHZYTeyablDcenbJ4De --limit 1 --device cuda`.
-    4. Benchmark 1 vs. 2 vs. 3 concurrent Demucs jobs inside the 16 GB MIG budget.
+- [x] **Re-extract existing 24 tracks to align with the 80-column schema** (completed 2026-12-26): `music_features_v2.csv` now has the 80-column header and **169 unique tracks** (117 recovered from the first re-extraction run + 52 fresh), verified all-80-cols, zero dupes; `model train` retrained (`loss 0.1151 -> 0.0031`, 169×16 embeddings), `model view` regenerated (169 tracks), `model query` verified on the 110-dim vectorizer. Old 63-col file kept as `music_features_v2_63col_backup.csv` (gitignored); `CsvWriter.__init__` now raises on header/schema mismatch.
+- [x] **Fix H200 cluster environment & concurrency assumptions**: (resolved 2026-12-26 — fresh `.venvh200` py3.11 venv rebuilt, `torch 2.5.1+cu124` verified on the H200 MIG slice; benchmarked: TF-GPU 12× slower → keep TF/Essentia on CPU; per-IP download throttle fixed with `--download-workers 1 --extract-workers 2`, doubling throughput. Full recipe + findings in `docs/h200-cluster.md`. Husk `.venv-h200` deleted.)
 - [ ] **Diagnose & document Windows 1660 Ti setup**: Previous attempts failed; exact traceback has not been collected yet.
   - **Known facts**: `torch==2.5.1+cu124` and `torchaudio==2.5.1+cu124` *do* exist on PyTorch's `cu124` index (supports Turing `sm_75`).
   - **Action**: Collect `nvidia-smi`, Python version, WSL2/Docker status, and the failing install/runtime traceback. Confirm whether `essentia-tensorflow` requires running inside the Linux Docker container (`Dockerfile` + `docs/run-with-docker.md`) rather than native Windows Python.

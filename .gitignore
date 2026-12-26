@@ -3,6 +3,13 @@
 .cache-*
 audio_data/
 separated/
+music_features_v2*.csv
+music_features_dataset.csv
+run_manifest.jsonl
+failures.jsonl
+bench_manifest*.jsonl
+music_features_bench.csv
+reextract*.log
 
 
 **DS_Store**

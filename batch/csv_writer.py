@@ -91,7 +91,18 @@ class CsvWriter:
     def __init__(self, path):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self._needs_header = not self.path.exists()
+        is_new = not self.path.exists()
+        if not is_new:
+            with open(self.path, newline="", encoding="utf-8") as f:
+                existing_header = next(csv.reader(f), [])
+            if existing_header and existing_header != HEADER:
+                raise ValueError(
+                    f"existing CSV header does not match the v2 schema: "
+                    f"{self.path} ({len(existing_header)} cols vs expected "
+                    f"{len(HEADER)}). Back it up or move it, then re-extract; "
+                    f"appending would silently misalign rows."
+                )
+        self._needs_header = is_new
         self._f = open(self.path, "a", newline="", encoding="utf-8")
         self._writer = csv.DictWriter(self._f, fieldnames=HEADER)
         if self._needs_header:
