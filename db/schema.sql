@@ -4,8 +4,8 @@
 --   make PG_CONFIG=$(brew --prefix postgresql@18)/bin/pg_config
 --   make install PG_CONFIG=$(brew --prefix postgresql@18)/bin/pg_config
 --
--- Feature vector dimension matches TrackVectorizer (default: 93 dims):
---   timbre (29) + harmony_rhythm (16) + mood_semantic (43) + production (5) = 93
+-- Feature vector dimension matches TrackVectorizer (default: 110 dims):
+--   timbre (29) + harmony_rhythm (30) + mood_semantic (43) + production (8) = 110
 --   (exact dimension is derived dynamically from the instrument sidecar JSON).
 -- Default autoencoder latent dimension: 16.
 -- Adjust vector(N) below if you change feature encoding or latent_dim.
@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS tracks (
     valence_pred     DOUBLE PRECISION,
     arousal_pred     DOUBLE PRECISION,
     lufs_loudness    DOUBLE PRECISION,
-    feature_vector   vector(93),
+    feature_vector   vector(110),
     latent_vector    vector(16),
     updated_at       TIMESTAMPTZ NOT NULL DEFAULT now()
 );

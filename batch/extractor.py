@@ -113,8 +113,19 @@ def extract_features(track_name, original_audio_path, demucs_stems_path=None, st
 
     # [MID-LEVEL: Harmony & Rhythm]
     chroma = librosa.feature.chroma_cqt(y=y_mono, sr=sr)
+    _, beat_frames = librosa.beat.beat_track(onset_envelope=flux, sr=sr)
+    if len(beat_frames) >= 2:
+        chroma_for_stats = librosa.util.sync(chroma, beat_frames, aggregate=np.median)
+    else:
+        chroma_for_stats = chroma
     for i, note in enumerate(PITCH_CLASSES):
-        features[f"chroma_{note}_mean"] = np.mean(chroma[i])
+        features[f"chroma_{note}_mean"] = np.mean(chroma_for_stats[i])
+        features[f"chroma_{note}_var"] = np.var(chroma_for_stats[i])
+
+    duration_s = len(y_mono) / float(sr) if sr > 0 else 0.0
+    onset_times = librosa.onset.onset_detect(onset_envelope=flux, sr=sr, units="time")
+    features["onset_density"] = (len(onset_times) / duration_s) if duration_s > 0 else 0.0
+    features["ioi_std"] = float(np.std(np.diff(onset_times))) if len(onset_times) >= 2 else 0.0
 
     extractor = es.MusicExtractor(
         lowlevelStats=["mean"], rhythmStats=["mean"], tonalStats=["mean"]
@@ -169,12 +180,27 @@ def extract_features(track_name, original_audio_path, demucs_stems_path=None, st
         for i in range(5):
             features[f"top_instrument_{i + 1}"] = None
 
-    # [PRODUCTION: Loudness]. Essentia C++ can crash on missing keys — use
-    # descriptorNames() (AGENTS.md rule).
-    if "lowlevel.loudness_ebu128.integrated" in es_features.descriptorNames():
-        features["lufs_loudness"] = es_features["lowlevel.loudness_ebu128.integrated"]
-    else:
-        features["lufs_loudness"] = 0.0
+    # [PRODUCTION: Loudness & Dynamic Range]. Essentia C++ can crash on missing
+    # keys — use descriptorNames() (AGENTS.md rule).
+    es_names = set(es_features.descriptorNames())
+    features["lufs_loudness"] = (
+        es_features["lowlevel.loudness_ebu128.integrated"]
+        if "lowlevel.loudness_ebu128.integrated" in es_names
+        else 0.0
+    )
+    features["dynamic_range_lra"] = (
+        es_features["lowlevel.loudness_ebu128.loudness_range"]
+        if "lowlevel.loudness_ebu128.loudness_range" in es_names
+        else 0.0
+    )
+    features["dynamic_complexity"] = (
+        es_features["lowlevel.dynamic_complexity"]
+        if "lowlevel.dynamic_complexity" in es_names
+        else 0.0
+    )
+    peak = float(np.max(np.abs(y_mono))) if y_mono.size else 0.0
+    rms = float(np.sqrt(np.mean(y_mono**2))) if y_mono.size else 0.0
+    features["crest_factor_db"] = float(20.0 * np.log10((peak + 1e-8) / (rms + 1e-8)))
 
     # [PRODUCTION: Stereo width]
     if y_stereo.ndim == 2:

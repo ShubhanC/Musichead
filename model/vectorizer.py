@@ -47,11 +47,18 @@ TIMBRE_NUMERIC = (
     + [f"mfcc_{i}_var" for i in range(1, 14)]
     + ["spectral_centroid_mean", "spectral_flux_mean", "zcr_mean"]
 )
-HARMONY_NUMERIC = [f"chroma_{note}_mean" for note in PITCH_CLASSES] + ["bpm"]
+HARMONY_NUMERIC = (
+    [f"chroma_{note}_mean" for note in PITCH_CLASSES]
+    + [f"chroma_{note}_var" for note in PITCH_CLASSES]
+    + ["onset_density", "ioi_std", "bpm"]
+)
 MOOD_NUMERIC = ["danceability", "valence_pred", "arousal_pred"]
 INSTRUMENT_COLS = [f"top_instrument_{i}" for i in range(1, 6)]
 PRODUCTION_NUMERIC = [
     "lufs_loudness",
+    "dynamic_range_lra",
+    "dynamic_complexity",
+    "crest_factor_db",
     "stereo_width_ratio",
     "vocal_presence_ratio",
     "drum_presence_ratio",

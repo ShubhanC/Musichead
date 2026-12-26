@@ -25,11 +25,16 @@ CORE_FEATURE_COLUMNS = [
     "chroma_C_mean", "chroma_C#_mean", "chroma_D_mean", "chroma_D#_mean",
     "chroma_E_mean", "chroma_F_mean", "chroma_F#_mean", "chroma_G_mean",
     "chroma_G#_mean", "chroma_A_mean", "chroma_A#_mean", "chroma_B_mean",
+    "chroma_C_var", "chroma_C#_var", "chroma_D_var", "chroma_D#_var",
+    "chroma_E_var", "chroma_F_var", "chroma_F#_var", "chroma_G_var",
+    "chroma_G#_var", "chroma_A_var", "chroma_A#_var", "chroma_B_var",
+    "onset_density", "ioi_std",
     "bpm", "key", "scale", "danceability",
     "valence_pred", "arousal_pred",
     "top_instrument_1", "top_instrument_2", "top_instrument_3",
     "top_instrument_4", "top_instrument_5",
-    "lufs_loudness", "stereo_width_ratio",
+    "lufs_loudness", "dynamic_range_lra", "dynamic_complexity", "crest_factor_db",
+    "stereo_width_ratio",
     "vocal_presence_ratio", "drum_presence_ratio", "bass_presence_ratio",
 ]
 
