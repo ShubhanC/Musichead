@@ -11,6 +11,7 @@ every row has the same column count.
 import json
 import logging
 import os
+import subprocess
 
 import essentia.standard as es
 import librosa
@@ -45,12 +46,45 @@ def _top_instruments(mean_predictions, n=5):
     return [class_names[i] for i in top_indices]
 
 
-def extract_features(track_name, original_audio_path, demucs_stems_path=None):
+def _load_audio_ffmpeg(path, sr=22050):
+    """Decode any audio container (m4a/webm/mp3/wav) to stereo float32 via ffmpeg.
+
+    Avoids librosa's deprecated/slow ``audioread`` fallback on native YouTube
+    ``.m4a`` / ``.webm`` files and decodes once for both mono and stereo paths.
+    """
+    cmd = [
+        "ffmpeg",
+        "-v",
+        "error",
+        "-i",
+        path,
+        "-f",
+        "f32le",
+        "-acodec",
+        "pcm_f32le",
+        "-ar",
+        str(sr),
+        "-ac",
+        "2",
+        "pipe:1",
+    ]
+    res = subprocess.run(cmd, capture_output=True, check=True)
+    samples = np.frombuffer(res.stdout, dtype=np.float32)
+    if samples.size == 0:
+        raise ValueError(f"ffmpeg decoded 0 samples from {path}")
+    # Interleaved stereo (L, R, L, R, ...) -> (2, N)
+    y_stereo = samples.reshape(-1, 2).T.copy()
+    y_mono = y_stereo.mean(axis=0)
+    return y_mono, y_stereo, sr
+
+
+def extract_features(track_name, original_audio_path, demucs_stems_path=None, stem_ratios=None):
     """Extract the full Musichead feature vector for one track.
 
     Low-level (librosa), mid-level + high-level (Essentia MusicExtractor), the
     deep-learning descriptors (Essentia TensorFlow models) and production /
-    stem-presence features. Returns a flat dict of scalar values.
+    stem-presence features. Pass ``stem_ratios`` to use in-memory Demucs energies
+    directly without reading WAV stems from disk. Returns a flat dict of scalars.
     """
     # Essentia C++ bindings reject pathlib.Path with TypeError: UNDEFINED to STRING.
     original_audio_path = os.fspath(original_audio_path)
@@ -59,9 +93,8 @@ def extract_features(track_name, original_audio_path, demucs_stems_path=None):
 
     features = {"track_name": track_name}
 
-    # Mono for spectral analysis; stereo for spatial analysis.
-    y_mono, sr = librosa.load(original_audio_path, mono=True)
-    y_stereo, _ = librosa.load(original_audio_path, mono=False)
+    # Single ffmpeg decode to stereo float32 (avoids audioread fallback on m4a/webm).
+    y_mono, y_stereo, sr = _load_audio_ffmpeg(original_audio_path, sr=22050)
 
     # [LOW-LEVEL: Timbre, Brightness, Texture]
     mfccs = librosa.feature.mfcc(y=y_mono, sr=sr, n_mfcc=13)
@@ -154,7 +187,11 @@ def extract_features(track_name, original_audio_path, demucs_stems_path=None):
         features["stereo_width_ratio"] = 0.0
 
     # [INSTRUMENTATION PROFILES via Demucs stems]
-    if demucs_stems_path and os.path.exists(demucs_stems_path):
+    if stem_ratios is not None:
+        features["vocal_presence_ratio"] = stem_ratios.get("vocal_presence_ratio")
+        features["drum_presence_ratio"] = stem_ratios.get("drum_presence_ratio")
+        features["bass_presence_ratio"] = stem_ratios.get("bass_presence_ratio")
+    elif demucs_stems_path and os.path.exists(demucs_stems_path):
         energies = {}
         for stem in STEMS:
             stem_path = os.path.join(demucs_stems_path, f"{stem}.wav")

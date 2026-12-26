@@ -94,6 +94,7 @@ class CsvWriter:
 
     def write(self, row):
         self._writer.writerow(row)
+        self._f.flush()
 
     def close(self):
         self._f.flush()

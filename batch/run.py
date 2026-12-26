@@ -11,10 +11,13 @@ Demucs prefers CUDA, then MPS (torch >= 2.6), then CPU; ``--device`` overrides t
 
 import argparse
 import logging
+import multiprocessing as mp
 import time
+from collections import deque
+from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, ThreadPoolExecutor, wait
 from pathlib import Path
 
-from .downloader import download_audio, separate_stems, cleanup_files
+from .downloader import DemucsSeparator, cleanup_files, download_audio, separate_stems
 from .extractor import extract_features
 from .ingest import (
     _DefaultAuthSpotify,
@@ -34,6 +37,176 @@ def _elapsed_s(start):
     return round(time.time() - start, 3)
 
 
+def _run_sequential(targets, existing, writer, manifest, failures, device, max_download_attempts):
+    """Single-track sequential fallback using subprocess Demucs."""
+    summary = {"queued": len(targets), "skipped": 0, "ok": 0, "failed": 0}
+    for target in targets:
+        if target.id in existing:
+            summary["skipped"] += 1
+            manifest.skip(target, "already in csv")
+            continue
+        audio_path = None
+        stems = None
+        start = time.time()
+        manifest.start(target)
+        try:
+            track_name, audio_path, video_id = download_audio(
+                target.search_query, max_attempts=max_download_attempts
+            )
+            stems = separate_stems(audio_path, device=device)
+            features = extract_features(track_name, audio_path, stems)
+            writer.write(build_row_safe(target, features))
+            manifest.ok(target, audio_path=audio_path, stem_path=stems,
+                        video_id=video_id, elapsed_s=_elapsed_s(start))
+            summary["ok"] += 1
+        except Exception as exc:  # noqa: BLE001 — keep the run alive on task error
+            manifest.fail(target, stage="all", error=exc, elapsed_s=_elapsed_s(start))
+            failures.record(target, stage="all", error=exc)
+            summary["failed"] += 1
+        finally:
+            cleanup_files(audio_path, stems)
+        existing.add(target.id)
+    return summary
+
+
+def build_row_safe(target, features):
+    from .csv_writer import build_row
+
+    return build_row(target, features)
+
+
+def _run_pipelined(
+    targets,
+    existing,
+    writer,
+    manifest,
+    failures,
+    device,
+    max_download_attempts,
+    download_workers,
+    extract_workers,
+):
+    """3-stage pipeline: threaded downloads -> 1 in-process Demucs -> process extraction."""
+    summary = {"queued": len(targets), "skipped": 0, "ok": 0, "failed": 0}
+    pending = deque()
+    for target in targets:
+        if target.id in existing:
+            summary["skipped"] += 1
+            manifest.skip(target, "already in csv")
+            continue
+        existing.add(target.id)
+        pending.append(target)
+
+    if not pending:
+        return summary
+
+    separator = DemucsSeparator(device=device)
+    max_dl_inflight = max(2, download_workers * 2)
+    max_ex_inflight = max(2, extract_workers * 2)
+
+    dl_futures = {}  # future -> (target, start_ts)
+    ex_futures = {}  # future -> (target, audio_path, video_id, start_ts)
+
+    def _submit_downloads(dl_pool):
+        while pending and len(dl_futures) < max_dl_inflight:
+            target = pending.popleft()
+            start = time.time()
+            manifest.start(target)
+            fut = dl_pool.submit(
+                download_audio, target.search_query, max_attempts=max_download_attempts
+            )
+            dl_futures[fut] = (target, start)
+
+    def _drain_extractions(block_until_one=False):
+        if not ex_futures:
+            return
+        if block_until_one:
+            done, _ = wait(list(ex_futures), return_when=FIRST_COMPLETED)
+        else:
+            done = [f for f in list(ex_futures) if f.done()]
+        for fut in done:
+            target, audio_path, video_id, start = ex_futures.pop(fut)
+            try:
+                features = fut.result()
+                writer.write(build_row_safe(target, features))
+                manifest.ok(
+                    target,
+                    audio_path=audio_path,
+                    stem_path=None,
+                    video_id=video_id,
+                    elapsed_s=_elapsed_s(start),
+                )
+                summary["ok"] += 1
+            except Exception as exc:  # noqa: BLE001 — keep the run alive on task error
+                manifest.fail(
+                    target, stage="extract", error=exc, video_id=video_id, elapsed_s=_elapsed_s(start)
+                )
+                failures.record(target, stage="extract", error=exc)
+                summary["failed"] += 1
+            finally:
+                cleanup_files(audio_path, None)
+
+    ctx = mp.get_context("spawn")
+    try:
+        with (
+            ThreadPoolExecutor(max_workers=download_workers) as dl_pool,
+            ProcessPoolExecutor(max_workers=extract_workers, mp_context=ctx) as ex_pool,
+        ):
+            _submit_downloads(dl_pool)
+            while dl_futures or ex_futures or pending:
+                _drain_extractions(block_until_one=False)
+                _submit_downloads(dl_pool)
+
+                if not dl_futures:
+                    if ex_futures:
+                        _drain_extractions(block_until_one=True)
+                    continue
+
+                # Backpressure: don't separate more tracks than extract workers can absorb.
+                if len(ex_futures) >= max_ex_inflight:
+                    _drain_extractions(block_until_one=True)
+                    continue
+
+                done_dl, _ = wait(list(dl_futures), return_when=FIRST_COMPLETED)
+                for fut in done_dl:
+                    target, start = dl_futures.pop(fut)
+                    audio_path = None
+                    video_id = None
+                    try:
+                        track_name, audio_path, video_id = fut.result()
+                    except Exception as exc:  # noqa: BLE001
+                        manifest.fail(target, stage="download", error=exc, elapsed_s=_elapsed_s(start))
+                        failures.record(target, stage="download", error=exc)
+                        summary["failed"] += 1
+                        continue
+
+                    try:
+                        stem_ratios = separator.separate_energies(audio_path)
+                    except Exception as exc:  # noqa: BLE001
+                        cleanup_files(audio_path, None)
+                        manifest.fail(
+                            target, stage="separate", error=exc, video_id=video_id, elapsed_s=_elapsed_s(start)
+                        )
+                        failures.record(target, stage="separate", error=exc)
+                        summary["failed"] += 1
+                        continue
+
+                    ex_fut = ex_pool.submit(
+                        extract_features, track_name, str(audio_path), None, stem_ratios
+                    )
+                    ex_futures[ex_fut] = (target, audio_path, video_id, start)
+                    _drain_extractions(block_until_one=False)
+                    _submit_downloads(dl_pool)
+                    if len(ex_futures) >= max_ex_inflight:
+                        _drain_extractions(block_until_one=True)
+    finally:
+        for _, audio_path, _, _ in ex_futures.values():
+            cleanup_files(audio_path, None)
+        del separator
+
+    return summary
+
+
 def run_batch(
     playlist_uris=(),
     limit=None,
@@ -47,13 +220,16 @@ def run_batch(
     skip_failed=False,
     max_download_attempts=6,
     dry_run=False,
+    download_workers=3,
+    extract_workers=3,
+    sequential=False,
 ):
     """Download/separate/extract each deduped target to an aligned CSV.
 
     Returns a summary dict (queued/skipped/ok/failed/count by stage) and writes
     ``manifest.jsonl`` per-task + ``failures.jsonl`` for failed rows.
     """
-    from .csv_writer import CsvWriter, build_row, load_existing_uris
+    from .csv_writer import CsvWriter, load_existing_uris
     from .manifest import Manifest, FailureLog, load_failed_uris
 
     output_csv = Path(output_csv)
@@ -78,38 +254,25 @@ def run_batch(
     manifest = Manifest(manifest_path)
     failures = FailureLog(failures_path)
     writer = CsvWriter(output_csv)
-
-    for target in targets:
-        if target.id in existing:
-            summary["skipped"] += 1
-            manifest.skip(target, "already in csv")
-            continue
-
-        # Track local state explicitly so cleanup has deterministic inputs (the
-        # ``finally`` must never throw on NameError from an early failure).
-        audio_path = None
-        stems = None
-        start = time.time()
-        manifest.start(target)
-        try:
-            track_name, audio_path, video_id = download_audio(
-                target.search_query, max_attempts=max_download_attempts
+    try:
+        if sequential:
+            summary = _run_sequential(
+                targets, existing, writer, manifest, failures, device, max_download_attempts
             )
-            stems = separate_stems(audio_path, device=device)
-            features = extract_features(track_name, audio_path, stems)
-            writer.write(build_row(target, features))
-            manifest.ok(target, audio_path=audio_path, stem_path=stems,
-                        video_id=video_id, elapsed_s=_elapsed_s(start))
-            summary["ok"] += 1
-        except Exception as exc:  # noqa: BLE001 — keep the run alive on task error
-            manifest.fail(target, stage="all", error=exc, elapsed_s=_elapsed_s(start))
-            failures.record(target, stage="all", error=exc)
-            summary["failed"] += 1
-        finally:
-            cleanup_files(audio_path, stems)
-        existing.add(target.id)
-
-    writer.close()
+        else:
+            summary = _run_pipelined(
+                targets,
+                existing,
+                writer,
+                manifest,
+                failures,
+                device,
+                max_download_attempts,
+                download_workers=download_workers,
+                extract_workers=extract_workers,
+            )
+    finally:
+        writer.close()
     summary["by_stage"] = {"ok": summary["ok"], "failed": summary["failed"], "skipped": summary["skipped"]}
     return summary
 
@@ -195,6 +358,23 @@ def main(argv=None):
         help="Demucs device ('cuda' / 'cuda:0' / 'mps' / 'cpu'). "
              "Default: CUDA, then MPS (torch >= 2.6), then CPU.",
     )
+    parser.add_argument(
+        "--download-workers",
+        type=int,
+        default=3,
+        help="Concurrent yt-dlp download threads in pipelined mode.",
+    )
+    parser.add_argument(
+        "--extract-workers",
+        type=int,
+        default=3,
+        help="Concurrent CPU feature-extraction processes in pipelined mode.",
+    )
+    parser.add_argument(
+        "--sequential",
+        action="store_true",
+        help="Run single-track sequential mode with subprocess Demucs.",
+    )
     args = parser.parse_args(argv)
 
     excluded = [normalize_playlist_uri(u) for g in args.exclude_playlists for u in g.split()]
@@ -232,6 +412,7 @@ def main(argv=None):
         for d in discovered:
             print(f"  {d['uri']} | {d['name']!r} | tracks={d['total_tracks']}")
 
+    t_start = time.time()
     summary = run_batch(
         deduped_playlists,
         limit=args.limit,
@@ -245,7 +426,11 @@ def main(argv=None):
         skip_failed=args.skip_failed,
         max_download_attempts=args.max_download_attempts,
         dry_run=args.dry_run,
+        download_workers=args.download_workers,
+        extract_workers=args.extract_workers,
+        sequential=args.sequential,
     )
+    wall_s = time.time() - t_start
     if args.dry_run:
         targets = summary["targets"]
         print(f"Dry run: {len(deduped_playlists)} playlist(s), saved_tracks={args.saved_tracks} "
@@ -256,8 +441,9 @@ def main(argv=None):
             print(f"  ... and {len(targets) - 20} more")
         return summary
 
+    rate = f" ({wall_s / summary['ok']:.2f}s/ok track)" if summary["ok"] else ""
     print(f"🎧 Batch complete: {summary['ok']} ok, {summary['failed']} failed, "
-          f"{summary['skipped']} skipped (already in CSV).")
+          f"{summary['skipped']} skipped (already in CSV) in {wall_s:.1f}s{rate}.")
     print(f"Wrote manifest: {args.manifest}\nOutput CSV: {args.output}")
     return summary
 

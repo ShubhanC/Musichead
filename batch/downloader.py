@@ -4,8 +4,11 @@ Changes vs. the legacy ``worker.py``:
 - searches YouTube via a fallback chain (``official audio`` → ``lyrics`` → plain
   query) using ``ytsearchN:`` (``ytmsearch1:`` is unsupported in yt-dlp 2026.8.19),
   skipping duplicate video IDs when retrying 403/age-gated/unavailable results
-- stores temporary MP3s by ``%(id)s.mp3`` to avoid filename-sanitization issues
-- runs Demucs via ``sys.executable -m demucs`` defaulting to CUDA, then MPS (torch>=2.6), then CPU
+- downloads native audio (``bestaudio[ext=m4a]/bestaudio/best``) with no redundant
+  lossy-to-lossy MP3 transcode, stored as ``%(id)s.%(ext)s``
+- provides persistent in-process ``DemucsSeparator`` (computes stem energy ratios
+  in memory with zero WAV disk writes) alongside subprocess ``separate_stems()``
+- defaults Demucs device to CUDA, then MPS (torch>=2.6), then CPU
 - returns the YouTube ``video_id`` so the run manifest can record the resolved source
 """
 
@@ -51,7 +54,7 @@ def _cleanup_partial_downloads(output_dir, video_id):
 
 
 def download_audio(search_query, output_dir=DEFAULT_AUDIO_DIR, max_attempts=6):
-    """Search YouTube with a fallback chain and download best audio as MP3.
+    """Search YouTube with a fallback chain and download native best audio (no transcode).
 
     Tries up to ``max_attempts`` unique YouTube candidates across:
     1. ``<base> official audio`` (top 3 results)
@@ -72,10 +75,7 @@ def download_audio(search_query, output_dir=DEFAULT_AUDIO_DIR, max_attempts=6):
         "noplaylist": True,
     }
     download_opts = {
-        "format": "bestaudio/best",
-        "postprocessors": [
-            {"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": "192"}
-        ],
+        "format": "bestaudio[ext=m4a]/bestaudio/best",
         "outtmpl": str(output_dir / "%(id)s.%(ext)s"),
         "noplaylist": True,
         "quiet": True,
@@ -114,9 +114,11 @@ def download_audio(search_query, output_dir=DEFAULT_AUDIO_DIR, max_attempts=6):
                     dl_info = ydl.extract_info(url, download=True)
                 resolved_title = (dl_info or {}).get("title") or title
                 resolved_id = (dl_info or {}).get("id") or video_id
-                audio_path = output_dir / f"{resolved_id}.mp3"
+                audio_path = Path(ydl.prepare_filename(dl_info))
                 if not audio_path.exists():
-                    audio_path = Path(ydl.prepare_filename(dl_info)).with_suffix(".mp3")
+                    matches = [p for p in output_dir.glob(f"{resolved_id}.*") if p.suffix != ".part"]
+                    if matches:
+                        audio_path = matches[0]
                 if attempts > 1 or tier != "official_audio":
                     logger.info(
                         "Downloaded %r via fallback tier=%s attempt=%d video_id=%s",
@@ -160,6 +162,65 @@ def _default_demucs_device():
         if ver >= (2, 6):
             return "mps"
     return "cpu"
+
+
+class DemucsSeparator:
+    """Persistent in-process Demucs separator that computes stem ratios in memory.
+
+    Loads ``htdemucs`` once on the selected device (CUDA → MPS for torch>=2.6 → CPU),
+    avoids per-track subprocess/model-load overhead, and skips writing ~160 MiB of
+    WAV stems to disk when only stem presence ratios are needed.
+    """
+
+    def __init__(self, model_name="htdemucs", device=None):
+        import torch
+        from demucs.pretrained import get_model
+
+        self._torch = torch
+        self.device = device or _default_demucs_device()
+        self.model = get_model(model_name)
+        self.model.to(self.device).eval()
+        self.sources = list(self.model.sources)
+
+    def separate_energies(self, audio_path):
+        """Return ``{vocal_presence_ratio, drum_presence_ratio, bass_presence_ratio}``."""
+        from demucs.apply import apply_model
+        from demucs.audio import AudioFile
+
+        torch = self._torch
+        wav = AudioFile(os.fspath(audio_path)).read(
+            streams=0,
+            samplerate=self.model.samplerate,
+            channels=self.model.audio_channels,
+        )
+        ref = wav.mean(0)
+        ref_mean = ref.mean()
+        ref_std = ref.std().clamp(min=1e-8)
+        wav_norm = (wav - ref_mean) / ref_std
+
+        with torch.no_grad():
+            out = apply_model(
+                self.model,
+                wav_norm[None],
+                device=self.device,
+                split=True,
+                progress=False,
+            )
+            sources = out[0] * ref_std + ref_mean
+            # Compute mono stem energies directly on device tensors (zero WAV writes).
+            energies_t = (sources.mean(dim=1) ** 2).sum(dim=1).cpu()
+
+        energies = {
+            name: float(energies_t[i].item()) for i, name in enumerate(self.sources)
+        }
+        del out, sources, wav, wav_norm, ref, energies_t
+
+        total_energy = sum(energies.values()) + 1e-6
+        return {
+            "vocal_presence_ratio": energies.get("vocals", 0.0) / total_energy,
+            "drum_presence_ratio": energies.get("drums", 0.0) / total_energy,
+            "bass_presence_ratio": energies.get("bass", 0.0) / total_energy,
+        }
 
 
 def separate_stems(audio_path, output_dir=DEFAULT_STEMS_DIR, device=None):
